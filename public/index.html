@@ -83,7 +83,7 @@ function search(passages,input){
   if(score>(byPage.get(key)?.score||0))byPage.set(key,{p,score})
  }
  const ranked=[...byPage.values()].sort((a,b)=>b.score-a.score)
- return ranked.filter(hit=>hit.score>=ranked[0].score*0.48).slice(0,3)
+ return ranked.filter(hit=>hit.score>=ranked[0].score*0.48)
 }
 function chunks(loc,text){
  const tidy=clean(text)
@@ -312,14 +312,29 @@ el('form').onsubmit=async event=>{
  const dest=el('results')
  dest.replaceChildren()
  if(!hits.length)dest.textContent='No matching passage. Try the exact model or error code.'
- for(const {p} of hits){
+ if(!hits.length)return
+ const count=document.createElement('small')
+ const more=document.createElement('button')
+ more.type='button'
+ dest.append(count,more)
+ let shown=0
+ function showNext(){
+  const next=Math.min(shown+5,hits.length)
+  for(const {p} of hits.slice(shown,next)){
   const article=document.createElement('article')
   for(const [tag,value] of [['h2',p.name],['small',p.loc+(p.reviewPages?.length?' · Check original page(s) '+p.reviewPages.join(', '):'')],['p',p.text]]){
    const node=document.createElement(tag)
    node.textContent=value
    article.append(node)
   }
-  dest.append(article)
+   dest.insertBefore(article,more)
+  }
+  shown=next
+  count.textContent='Showing '+shown+' of '+hits.length+' matching passages'
+  more.hidden=shown===hits.length
+  more.textContent='Show '+Math.min(5,hits.length-shown)+' more'
  }
+ more.onclick=showNext
+ showNext()
 }
 </script></html>

@@ -41,7 +41,7 @@ export function rerank(rows, question, lexicalSearch, prepare) {
     if(pages.has(key)||hit.score<ranked[0].score*0.65)return false
     pages.add(key)
     return true
-  }).slice(0,3)
+  })
 }
 
 let loader
