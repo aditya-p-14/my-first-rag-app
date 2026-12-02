@@ -1,3 +1,4 @@
+import {bindEvidenceTest} from './evidence-test.mjs'
 import {embed,windowsFor,rerank} from './hybrid.mjs'
 import {projectUrl,publishableKey} from './cloud-config.mjs'
 export async function cloudIndex({docs,search,prepare}){
@@ -12,7 +13,9 @@ export async function cloudIndex({docs,search,prepare}){
   const {data,error}=await client.auth.getSession()
   if(error)throw error
   let signedIn=!!data.session
+  const updateEvidenceUser=bindEvidenceTest(client)
   function controls(){
+    updateEvidenceUser(signedIn)
     button('login').hidden=signedIn
     button('email').hidden=signedIn
     button('sync').hidden=!signedIn

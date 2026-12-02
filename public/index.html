@@ -5,6 +5,12 @@
 <main><h1>Agras support</h1><p>Find the passage behind a troubleshooting answer.</p>
 <section><label for="docs">Add support documents</label><input id="docs" type="file" accept=".pdf,.txt,.md" multiple> <label for="folder" style="margin-top:12px">Or rebuild from a folder</label><input id="folder" type="file" webkitdirectory multiple><small>PDF, TXT or Markdown. Documents are indexed on this device and restored when you reopen this site.</small><output id="status" aria-live="polite">Loading your saved index…</output><details id="report" hidden><summary>Import details</summary><ul id="entries"></ul></details></section>
 <section id="cloud" hidden><label for="email">Private Supabase index</label><input id="email" type="email" placeholder="Email"><button id="login">Email sign-in link</button><button hidden id="sync">Sync saved passages</button><button hidden id="compare">Compare 20 searches</button><button hidden id="logout">Sign out</button><output aria-live="polite"></output></section>
+<section id="ai-test" hidden>
+<h2>Test AI retrieval</h2>
+<form id="ai-query"><label for="ai-question">Question to look up in your private manuals</label>
+<input id="ai-question" type="search" maxlength="1000" required>
+<button>Find evidence</button></form><div id="evidence" aria-live="polite"></div>
+</section>
 <form id="form"><label for="q">What are you troubleshooting?</label><input type="search" required id="q" placeholder="Try “T40 pump error”"><button>Find passages</button></form><div id="results" aria-live="polite"></div></main>
 <script type="module">
 const el=id=>document.getElementById(id)
@@ -95,7 +101,7 @@ function chunks(loc,text){
  }
  return result
 }
-const extractorVersion=2
+const extractorVersion=3
 // Chrome print headers contain a timestamp or a URL plus page number.
 function isPrintMargin(line, y, height){
  if(y>height*0.09 && y<height*0.91)return false
@@ -128,6 +134,47 @@ function fragmented(text){
  if(words.length<9)return false
  const fragments=words.filter(w=>w.length===1&&!/^[aAiI]$/.test(w)).length
  return fragments>=3 && fragments/words.length>0.12
+}
+function headingOnlyImage(lines,filename){
+ const normalize=value=>clean(value).toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+ const native=normalize(lines.map(line=>line.text).join(' '))
+ return native.length>0 && native===normalize(filename.replace(/\.pdf$/i,''))
+}
+async function reviewImagePage(page,filename,number,nativeText,draft){
+ const dialog=document.createElement('dialog')
+ dialog.style.cssText='width:min(900px,95vw);max-height:90vh;overflow:auto'
+ const heading=document.createElement('h2')
+ heading.textContent=filename+' · Page '+number
+ const caption=document.createElement('label')
+ caption.textContent='Check the text against the page image. Keep table rows together and remove unreadable values.'
+ const field=document.createElement('textarea')
+ field.style.cssText='width:100%;min-height:8em'
+ field.value=draft||nativeText
+ caption.append(field)
+ const canvas=document.createElement('canvas')
+ canvas.style.cssText='display:block;max-width:100%;height:auto'
+ const view=page.getViewport({scale:2})
+ canvas.width=Math.ceil(view.width)
+ canvas.height=Math.ceil(view.height)
+ const save=document.createElement('button'),skip=document.createElement('button')
+ save.textContent='Use checked text'
+ skip.textContent='Keep original text and flag for review'
+ dialog.append(heading,caption,save,skip,canvas)
+ document.body.append(dialog)
+ try{
+  await page.render({canvasContext:canvas.getContext('2d'),viewport:view}).promise
+  return await new Promise(resolve=>{
+   const cancel=()=>resolve({text:nativeText,review:true})
+   skip.onclick=cancel
+   dialog.oncancel=cancel
+   save.onclick=()=>{
+    const checked=clean(field.value)
+    if(!checked || checked===nativeText){cancel();return}
+    resolve({text:checked,review:false})
+   }
+   dialog.showModal()
+  })
+ }finally{dialog.remove();canvas.width=canvas.height=0}
 }
 let ocrWorker
 async function recognizePage(page,nativeText){
@@ -170,7 +217,18 @@ async function parse(file,bytes){
    const lines=pdfLines(content.items,page.getViewport({scale:1}))
    let text=lines.map(l=>l.text).join(' ')
    let review=false
-   if(!text || lines.some(l=>fragmented(l.text)) || fragmented(text)){
+   let imageHeading=false
+   if(headingOnlyImage(lines,file.name)){
+    const ops=await page.getOperatorList()
+    imageHeading=ops.fnArray.some(op=>op===pdfLibrary.OPS.paintImageXObject || op===pdfLibrary.OPS.paintInlineImageXObject || op===pdfLibrary.OPS.paintImageXObjectRepeat)
+   }
+   if(imageHeading){
+    let draft=''
+    try{draft=(await recognizePage(page,text)).text}catch(error){console.warn('Image text recognition failed.',error)}
+    const checked=await reviewImagePage(page,file.name,i,text,draft)
+    text=checked.text
+    review=checked.review
+   }else if(!text || lines.some(l=>fragmented(l.text)) || fragmented(text)){
     const result=await recognizePage(page,text)
     text=result.text
     review=result.review
