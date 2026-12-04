@@ -42,18 +42,30 @@ const components={
   chart(c){const fig=node('figure');const max=Math.max(1,...c.points.map(p=>Math.abs(p.value)));for(const p of c.points){const bar=node('meter');bar.min=0;bar.max=max;bar.value=Math.abs(p.value);fig.append(label(p.label+' '+p.value.toLocaleString(),bar))}return fig},
   link:c=>anchor(c.key,c.label),form:c=>formCard(c.kind)
 }
-function render(r){
+function render(r,requestId){
   if(!validReply(r))throw Error('Unexpected response format.')
   for(const el of thread.querySelectorAll('.answer button,.answer input'))el.disabled=true
   const el=node('article',undefined,'message answer');el.append(node('span','Talos','byline'),markdown(r.content))
   for(const c of r.components)el.append(components[c.type](c))
   if(r.citations.length){const details=node('details',undefined,'sources');details.append(node('summary','Sources'));for(const c of r.citations)details.append(anchor(c.key,c.label));el.append(details)}
   const actions=node('div',undefined,'actions');for(const a of r.actions)actions.append(button(a,()=>send(a)));el.append(actions)
+  if(requestId){
+    const feedback=button('Helpful',async()=>{
+      try{const response=await fetch('/api/core',{method:'POST',headers:{'Content-Type':'application/json','X-Talos-Session':session},body:JSON.stringify({requestId,feedback:1})})
+        if(!response.ok)throw Error();feedback.textContent='Feedback recorded';feedback.disabled=true
+      }catch{status.textContent='Feedback could not be recorded.'}})
+    actions.append(feedback)
+  }
   thread.append(el);el.scrollIntoView({block:'nearest'})
 }
+let restore=false
 let session=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
-try{if(/^[a-f0-9]{64}$/.test(sessionStorage.talosCore))session=sessionStorage.talosCore;else sessionStorage.talosCore=session}catch{}
+try{if(/^[a-f0-9]{64}$/.test(sessionStorage.talosCore)){session=sessionStorage.talosCore;restore=true}else sessionStorage.talosCore=session}catch{}
 let busy=false
+window.addEventListener('message',e=>{
+  if(e.origin!==location.origin||e.data?.type!=='talos.roi.v1'||![...thread.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source))return
+  send('Use my calculator assumptions',{roi:{mode:e.data.mode,assumptions:e.data.assumptions}})
+})
 async function send(message,extra={},retry){
   if(busy||!message.trim())return
   busy=true;$('#send').disabled=true
@@ -70,10 +82,26 @@ async function send(message,extra={},retry){
         const lines=pending.split('\n');pending=lines.pop()
         for(const line of lines){const event=JSON.parse(line);if(event.type==='status')status.textContent='Preparing your answer…';if(event.type==='result')result=event.reply;if(event.type==='error')throw Error('Service temporarily unavailable.')}}
     }else result=await response.json()
-    render(result);status.textContent=''
+    render(result,input.requestId);status.textContent=''
   }catch(e){status.textContent=e.message+' ';status.append(button('Retry',()=>send(message,extra,input)))}
   finally{busy=false;$('#send').disabled=false;box.focus()}
 }
 composer.onsubmit=e=>{e.preventDefault();send(box.value.trim())}
 box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();composer.requestSubmit()}}
 for(const el of document.querySelectorAll('[data-prompt]'))el.onclick=()=>send(el.dataset.prompt)
+
+if(restore){
+  busy=true;$('#send').disabled=true
+  try{
+    const response=await fetch('/api/core',{method:'POST',headers:{'Content-Type':'application/json','X-Talos-Session':session},body:'{"op":"resume"}'})
+    if(response.ok){
+      const rows=await response.json()
+      if(Array.isArray(rows)&&rows.length&&rows.every(r=>validReply(r.reply)&&typeof r.question==='string')){
+        $('#intro')?.remove()
+        for(const row of rows){thread.append(node('p',row.question,'message user'));render(row.reply,row.rid)}
+      }
+    }
+  }catch{status.textContent='Conversation history is temporarily unavailable.'}
+  finally{busy=false;$('#send').disabled=false}
+}
+

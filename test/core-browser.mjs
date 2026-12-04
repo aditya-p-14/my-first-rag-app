@@ -1,0 +1,60 @@
+// CI fixture. Serve the real widget and Vercel handler against a disposable PostgreSQL database.
+import http from 'node:http'
+import path from 'node:path'
+import {readFile} from 'node:fs/promises'
+import {spawn} from 'node:child_process'
+import {createRequire} from 'node:module'
+import assert from 'node:assert/strict'
+import {createCoreHandler} from '../lib/talos-service.mjs'
+if(process.env.TALOS_TEST_DATABASE!=='fixture')throw Error('Disposable fixture database required')
+const {chromium}=createRequire(process.env.PLAYWRIGHT_REQUIRE_BASE)('playwright-core')
+function rpc(op,args){
+  return new Promise((resolve,reject)=>{
+    const p=spawn('psql',['-XAtq','-v','ON_ERROR_STOP=1','-v','op='+op,'-v','data='+JSON.stringify(args)])
+    let out='',err='';p.stdout.on('data',d=>out+=d);p.stderr.on('data',d=>err+=d)
+    p.on('error',reject);p.on('close',c=>{if(c)reject(Error(err));else{try{resolve(JSON.parse(out))}catch(e){reject(e)}}})
+    p.stdin.end("select public.talos_core_rpc(:'op',:'data'::jsonb);")
+  })
+}
+let turns=0
+const handler=createCoreHandler({env:{TALOS_SESSION_SECRET:'fixture-not-a-production-key-0123456789',TALOS_CORE_ENABLED:'true'},rpc,user:async()=>null})
+const root=path.resolve('public')
+const server=http.createServer(async(req,res)=>{
+  try{
+    if(req.url==='/api/core'){
+      let data='';for await(const bytes of req)data+=bytes
+      req.body=JSON.parse(data);if(req.body.message)turns++
+      res.status=n=>{res.statusCode=n;return res};res.json=x=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(x))}
+      await handler(req,res);return
+    }
+    const filename=path.resolve(root,'.'+new URL(req.url,'http://localhost').pathname)
+    if(!filename.startsWith(root+path.sep))throw Error()
+    const types={'.html':'text/html','.mjs':'text/javascript','.css':'text/css'}
+    res.setHeader('Content-Type',types[path.extname(filename)]||'text/plain');res.end(await readFile(filename))
+  }catch{res.statusCode=404;res.end()}
+})
+await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+let browser
+try{
+  browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--no-sandbox']})
+  const page=await browser.newPage({viewport:{width:375,height:812}})
+  const errors=[];page.on('pageerror',e=>errors.push(e.message))
+  await page.goto('http://127.0.0.1:'+server.address().port+'/assistant.html')
+  await page.getByRole('button',{name:'Compare sprayers',exact:true}).click()
+  await page.getByRole('cell',{name:'100 L'}).waitFor()
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  async function send(message){await page.locator('#message').fill(message);await page.locator('#send').click()}
+  await send('Estimate ROI')
+  const calc=page.frameLocator('iframe').last()
+  const acres=calc.locator('[name=farmland]');await acres.fill('800');await calc.getByText('Annual operating costs',{exact:true}).waitFor()
+  assert.equal(turns,2)
+  await calc.getByRole('button',{name:'Use these assumptions in chat'}).click()
+  await page.getByText(/Your assumptions give estimated annual operating savings/).waitFor()
+  await send('I need a human technician')
+  await page.locator('input[type=email]').fill('fixture@example.org');await page.locator('input[type=checkbox]').check()
+  await page.getByRole('button',{name:'Submit request'}).click()
+  await page.getByText(/Your request is in the Talos review queue/).waitFor()
+  await page.reload();await page.getByText(/Your request is in the Talos review queue/).waitFor()
+  await page.setViewportSize({width:1100,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  assert.deepEqual(errors,[]);console.log('Desktop/mobile widget, calculator, streaming, consent, SQL persistence and reload passed.')
+}finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}

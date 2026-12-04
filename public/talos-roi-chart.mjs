@@ -17,3 +17,15 @@ function draw(){
 }
 new MutationObserver(draw).observe(results,{childList:true})
 draw()
+
+if(window.parent!==window){
+  const apply=document.createElement('button')
+  apply.type='button';apply.textContent='Use these assumptions in chat';chart.after(apply)
+  apply.onclick=()=>{
+    const form=document.getElementById('form')
+    if(!form.reportValidity()||!results.children.length)return
+    const mode=document.querySelector('[data-mode][aria-selected=true]').dataset.mode
+    const assumptions=Object.fromEntries([...form.querySelectorAll('input,select')].map(el=>[el.name,el.type==='number'?el.valueAsNumber:el.value]))
+    window.parent.postMessage({type:'talos.roi.v1',mode,assumptions},location.origin)
+  }
+}

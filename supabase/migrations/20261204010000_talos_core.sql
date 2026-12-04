@@ -56,6 +56,10 @@ begin
         (select created,question,reply->>'content' as answer,reply->>'intent' as intent,metrics,charged,reserved,feedback from turns order by created desc limit 100) q),
       'handoffs',(select coalesce(jsonb_agg(to_jsonb(q)),'[]') from (select sid,rid,kind,email,context,created,(attachment is not null) as has_attachment from handoffs order by created desc limit 100) q));
   end if;
+  if op='resume' then
+    return (select coalesce(jsonb_agg(to_jsonb(q) order by q.created),'[]') from
+      (select question,reply,rid,created from turns where sid=k and principal=who and reply is not null order by created desc limit 20) q);
+  end if;
   if op='evaluation' then
     insert into events(kind,details) values('retrieval_evaluation',args);
     return '{"ok":true}';
