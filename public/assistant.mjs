@@ -41,10 +41,10 @@ const components={
   aircraft_comparison(c){const t=node('table'),h=t.createTHead().insertRow();for(const s of ['Aircraft','Spray tank'])h.append(node('th',s));const b=t.createTBody();for(const p of c.aircraft){const r=b.insertRow();r.insertCell().append(anchor(null,p.name,p.url));r.insertCell().textContent=p.tank===null?'Unavailable':p.tank+' L'}return t},
   product(c){const p=products.find(x=>x.id===c.id),el=node('section',undefined,'card');el.append(node('h3',p.name),node('p',p.tank+' L spray tank'),anchor(p.id,'View product'));return el},
   comparison(c){const t=node('table'),h=t.createTHead().insertRow();for(const s of ['Aircraft','Spray tank'])h.append(node('th',s));const b=t.createTBody();for(const id of c.ids){const p=products.find(x=>x.id===id),r=b.insertRow();r.insertCell().append(anchor(id,p.name));r.insertCell().textContent=p.tank+' L'}return t},
-  calculator(){const f=node('iframe');f.title='Agricultural operation calculator';f.src='/roi-calculator.html';f.loading='lazy';return f},
-  checklist(c){const el=node('section'),list=node('ol');for(const item of c.items)list.append(node('li',item));el.append(list);for(const [k,title] of [['resolved','Resolved'],['persists','Still happening'],['unable','Unable to check']])el.append(button(title,()=>send(title,{outcome:k,diagnosticKey:c.key})));return el},
+  calculator(){const wrap=node('div',undefined,'calc-wrap'),f=node('iframe');f.title='Agricultural operation calculator';f.src='/roi-calculator.html';f.loading='lazy';wrap.append(f);return wrap},
+  checklist(c){const el=node('section',undefined,'check-card'),list=node('ol');for(const item of c.items)list.append(node('li',item));el.append(list);for(const [k,title] of [['resolved','Resolved'],['persists','Still happening'],['unable','Unable to check']])el.append(button(title,()=>send(title,{outcome:k,diagnosticKey:c.key})));return el},
   image(c){const img=node('img');Object.assign(img,media[c.id]||{src:c.url,alt:c.alt});img.loading='lazy';return img},
-  chart(c){const fig=node('figure');const max=Math.max(1,...c.points.map(p=>Math.abs(p.value)));for(const p of c.points){const bar=node('meter');bar.min=0;bar.max=max;bar.value=Math.abs(p.value);fig.append(label(p.label+' '+p.value.toLocaleString(),bar))}return fig},
+  chart(c){const fig=node('figure',undefined,'chart-card');const max=Math.max(1,...c.points.map(p=>Math.abs(p.value)));for(const p of c.points){const bar=node('meter');bar.min=0;bar.max=max;bar.value=Math.abs(p.value);fig.append(label(p.label+' '+p.value.toLocaleString(),bar))}return fig},
   link:c=>anchor(c.key,c.label),form:c=>formCard(c.kind)
 }
 function render(r,requestId){
