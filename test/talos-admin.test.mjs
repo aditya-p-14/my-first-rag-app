@@ -99,3 +99,21 @@ test('playground returns deterministic demo passages and no results for unrelate
   assert.equal(compare('support warning firmware')[0][0].id,'DEMO-1');
   assert.deepEqual(compare('unrelated'),[[],[]]);
 });
+
+test('first staff setup uses the verified caller and requires confirmation to activate',async ()=>{
+  const calls=[];
+  const handler=createHandler(env,{
+    identify:async ()=>id,
+    firstStaff:async (...args)=>{calls.push(args);return true;}
+  });
+  for (const [body,status] of [
+    [{op:'first_staff_status'},200],
+    [{op:'create_first_staff',actor:'forged'},400],
+    [{op:'create_first_staff',actor:'forged',confirm:true},200]
+  ]) {
+    const res=response();
+    await handler(post(body),res);
+    assert.equal(res.code,status);
+  }
+  assert.deepEqual(calls,[[id,false],[id,true]]);
+});

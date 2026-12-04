@@ -59,6 +59,7 @@ export function createBackend(rawEnv:Env, request = fetch) {
       if (claims.sub !== user.id || claims.role !== 'authenticated' || claims.aal !== 'aal2') throw new RequestError(403,'Staff MFA required');
       return user.id as string;
     },
+    firstStaff(actor:string, activate:boolean) { return rpc('talos_first_staff',{actor,activate}); },
     operation(actor:string, op:string, args:object) { if (['playbooks','playbook_history','publish_playbook','revoke_playbook'].includes(op)) return rpc('talos_staff_playbooks',{actor,op,args}); return rpc(['handoffs','handoff_status','handoff_attachment'].includes(op) ? 'talos_staff_handoffs' : 'talos_staff_operation',{actor,op,args}); },
     async previewAllowed() { return (await rpc('talos_preview_allowed',{})) === true; }
   };
@@ -83,6 +84,11 @@ export function createHandler(rawEnv:Env, backend = createBackend(rawEnv)) {
         return res.status(200).json({url,key:env.TALOS_SUPABASE_PUBLISHABLE_KEY});
       }
       const actor = await backend.identify(req.headers.authorization);
+      if (input.op === 'first_staff_status' || input.op === 'create_first_staff') {
+        const activate = input.op === 'create_first_staff';
+        if (activate && input.confirm !== true) throw new RequestError(400,'Confirm first administrator setup');
+        return res.status(200).json(await backend.firstStaff(actor,activate));
+      }
       if (input.op === 'bootstrap' || input.op === 'security' || input.op === 'metrics') return res.status(200).json(await backend.operation(actor,input.op,{}));
       if (input.op === 'playbooks') {
         if (input.after != null && !uuid(input.after)) throw new RequestError(400,'Invalid cursor');

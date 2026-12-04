@@ -70,7 +70,9 @@ async function api(op, args = {}) {
     });
     const result = await response.json();
     if (response.status === 401 && session) reset('Session expired. Sign in again.');
-    if (!response.ok) throw new Error(result.error ?? 'Console request failed');
+    if (!response.ok) throw Object.assign(new Error(result.error ?? 'Console request failed'), {
+        status: response.status
+    });
     return result;
 }
 async function authRequest(path, body, token) {
@@ -185,13 +187,34 @@ function login() {
                 code.control.value = '';
                 if (attempt !== signInAttempt) return;
                 key = verified.access_token;
-                try {
+                expiry = setTimeout(()=>reset('Session expired. Sign in again.'), Math.min(verified.expires_in || 900, 900) * 1000);
+                async function enterConsole() {
                     const staff = await api('bootstrap');
                     if (attempt !== signInAttempt) return;
                     session = staff;
-                    expiry = setTimeout(()=>reset('Session expired. Sign in again.'), Math.min(verified.expires_in || 900, 900) * 1000);
                     await draw();
+                }
+                try {
+                    try {
+                        await enterConsole();
+                        return;
+                    } catch (error) {
+                        if (error.status !== 403) throw error;
+                    }
+                    const eligible = await api('first_staff_status');
+                    if (attempt !== signInAttempt) return;
+                    if (eligible !== true) throw new Error('Your account does not have staff access. Ask a Talos administrator to add you.');
+                    const firstStaff = node('form', '', 'login');
+                    firstStaff.append(node('h2', 'Create your staff account'), node('p', 'This gives your Talos CB account administrator access to the management console.'), button('Cancel', ()=>reset()));
+                    formHandler(firstStaff, async ()=>{
+                        await api('create_first_staff', {
+                            confirm: true
+                        });
+                        if (attempt === signInAttempt) await enterConsole();
+                    }).textContent = 'Create first staff admin';
+                    formMfa.replaceWith(firstStaff);
                 } catch (error) {
+                    clearTimeout(expiry);
                     key = '';
                     throw error;
                 }
