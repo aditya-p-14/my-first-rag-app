@@ -27,3 +27,7 @@ To score new retrieval results, keep the case definitions and ranked passages pr
 ## Talos customer platform
 
 The unified widget is available at `/assistant.html`. The existing authenticated workspace hosts an operations panel, and `/api/core-admin` exposes its versioned contract. See [platform setup, costs, test coverage and release dependencies](docs/talos-core.md).
+
+## Talos AI Admin Console
+
+Open `/admin/?demo=1` for the sample workspace. Staff can open CRM in `/admin/` to review customer handoffs. See [the staging setup and delivery guide](docs/talos-admin.md).

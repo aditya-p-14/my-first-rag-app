@@ -20,13 +20,13 @@ function markdown(text){
   return frag
 }
 function formCard(kind){
-  const form=node('form',undefined,'request'),email=node('input'), consent=node('input'),file=node('input')
+  const form=node('form',undefined,'request'),email=node('input'), consent=node('input'),crmConsent=node('input'),file=node('input')
   email.type='email';email.required=true;email.maxLength=254
-  consent.type='checkbox';consent.required=true;file.type='file';file.accept='image/jpeg,image/png,application/pdf'
-  form.append(node('strong',kind==='lead'?'Request a sales follow-up':'Request technician review'),label('Email',email),label('Optional photo or PDF (256 KB maximum)',file),label('I agree to share this conversation summary and attachment with Talos for follow-up.',consent),node('button','Submit request'))
+  crmConsent.type='checkbox';consent.type='checkbox';consent.required=true;file.type='file';file.accept='image/jpeg,image/png,application/pdf'
+  form.append(node('strong',kind==='lead'?'Request a sales follow-up':'Request technician review'),label('Email',email),label('Optional photo or PDF (256 KB maximum)',file),label('I agree to share this conversation summary and attachment with Talos for follow-up.',consent),label('Allow Talos to send my email and summary to Zoho for follow-up (optional).',crmConsent),node('button','Submit request'))
   form.onsubmit=async e=>{
     e.preventDefault();if(busy)return
-    const handoff={kind,email:email.value,consent:consent.checked}, f=file.files[0]
+    const handoff={kind,email:email.value,consent:consent.checked,crmConsent:crmConsent.checked}, f=file.files[0]
     if(f){if(f.size>262144||!file.accept.split(',').includes(f.type)){status.textContent='Choose a PNG, JPEG or PDF under 256 KB.';return}
       try{const bytes=new Uint8Array(await f.arrayBuffer());let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);handoff.attachment={type:f.type,data:btoa(binary)}}catch{status.textContent='The file could not be read.';return}}
     await send('Submit my follow-up request',{handoff})

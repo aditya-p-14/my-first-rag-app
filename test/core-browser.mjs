@@ -63,7 +63,7 @@ try{
   await calc.getByRole('button',{name:'Use these assumptions in chat'}).click()
   await page.getByText(/Your assumptions give estimated annual operating savings/).waitFor()
   await send('I need a human technician')
-  await page.locator('input[type=email]').fill('fixture@example.org');await page.locator('input[type=checkbox]').check()
+  await page.locator('input[type=email]').fill('fixture@example.org');await page.getByLabel(/I agree to share/).check()
   await page.getByRole('button',{name:'Submit request'}).click()
   await page.getByText(/Your request is in the Talos review queue/).waitFor()
   await page.reload();await page.getByText(/Your request is in the Talos review queue/).waitFor()

@@ -1,3 +1,4 @@
+import { createBackend } from '../lib/talos/server.mjs'
 import {chat,validateChat} from '../lib/chat-core.mjs'
 // Intentionally disabled unless explicitly enabled. No private retrieval, tools or paid model calls.
 export default async function handler(req,res) {
@@ -10,6 +11,12 @@ export default async function handler(req,res) {
     if(Number(req.headers['content-length'])>32768 || Buffer.byteLength(JSON.stringify(req.body)||'')>32768) return res.status(413).json({error:'Request too large'})
     validateChat(req.body)
   } catch {return res.status(400).json({error:'Invalid chat request'})}
-  try {return res.status(200).json(await chat(req.body))}
+  try {
+    if (process.env.ENABLE_TALOS_ADMIN === 'true' && process.env.VERCEL_ENV !== 'production'
+      && !await createBackend(process.env).previewAllowed()) {
+      return res.status(503).json({error:'Preview assistant paused'})
+    }
+    return res.status(200).json(await chat(req.body))
+  }
   catch {return res.status(503).json({error:'Preview unavailable'})}
 }

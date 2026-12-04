@@ -1,7 +1,7 @@
 name: Talos core regression
 on:
   push:
-    branches: [feature/talos-core-platform]
+    branches: [feature/talos-core-platform, feature/talos-staff-handoffs]
   pull_request:
     paths: ['api/**','lib/**','public/**','supabase/**','test/**','.github/workflows/core-regression.yml']
 permissions:
@@ -27,8 +27,12 @@ jobs:
         with:
           node-version: '22'
       - run: node --test test/*.test.mjs tools/*.test.mjs
-      - run: psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
+      - run: psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role; create schema auth; create table auth.users(id uuid primary key,is_anonymous boolean default false);'
       - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204010000_talos_core.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204000100_talos_admin.sql
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204020000_staff_handoffs.sql
+      - run: psql -v ON_ERROR_STOP=1 -f test/talos-admin-db.sql
+      - run: psql -v ON_ERROR_STOP=1 -f test/staff-handoffs.sql
       - run: psql -v ON_ERROR_STOP=1 -f test/talos-ledger.sql
       - run: npm install --prefix "$RUNNER_TEMP/talos-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
       - run: PLAYWRIGHT_REQUIRE_BASE="$RUNNER_TEMP/talos-browser/package.json" TALOS_TEST_DATABASE=fixture node test/core-browser.mjs
