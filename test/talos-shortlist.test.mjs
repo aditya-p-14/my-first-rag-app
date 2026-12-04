@@ -30,6 +30,8 @@ test('price reference never implies a ready-to-fly quote or excludes an unknown-
   assert.equal(r.options.length,2)
   assert.match(r.content,/\$15,000 budget is below the T50 reference MSRP of \$17,999/)
   assert.match(r.content,/quote including batteries and chargers/)
+  collectSalesNumbers('between $10k and $25k',values)
+  assert.match(shortlist(products,values).content,/\$25,000 budget is at or above/)
   for (const budget of ['at least $8k','$8k+','around $10k','unknown']) {
     const v={...requirements,budget}
     collectSalesNumbers(budget,v)
