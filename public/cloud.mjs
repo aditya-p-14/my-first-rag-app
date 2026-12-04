@@ -1,3 +1,4 @@
+import {mountTalosOperations} from './talos-admin.mjs'
 import {bindEvidenceTest} from './evidence-test.mjs'
 import {embed,windowsFor,rerank} from './hybrid.mjs'
 import {projectUrl,publishableKey} from './cloud-config.mjs'
@@ -14,7 +15,9 @@ export async function cloudIndex({docs,search,prepare}){
   if(error)throw error
   let signedIn=!!data.session
   const updateEvidenceUser=bindEvidenceTest(client)
+  const updateOperations=mountTalosOperations(root,async()=> (await client.auth.getSession()).data.session?.access_token)
   function controls(){
+    updateOperations(signedIn)
     updateEvidenceUser(signedIn)
     button('login').hidden=signedIn
     button('email').hidden=signedIn

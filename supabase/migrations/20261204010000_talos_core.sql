@@ -17,9 +17,14 @@ create table talos_core.turns (
   question text, reply jsonb, metrics jsonb, reserved bigint not null default 0,
   charged bigint, feedback smallint check(feedback in (-1,1)), primary key(sid,rid)
 );
+create index turns_session_created on talos_core.turns(sid,created);
 create index turns_network on talos_core.turns(network,created);
 create index turns_principal on talos_core.turns(principal,created);
 create index turns_created on talos_core.turns(created);
+create table talos_core.events (
+  id bigint generated always as identity primary key, created timestamptz not null default now(),
+  kind text not null, details jsonb not null, dedupe text unique
+);
 create table talos_core.handoffs (
   sid text references talos_core.sessions on delete cascade, rid uuid, kind text not null,
   email text not null, context jsonb not null, attachment jsonb,
@@ -34,6 +39,7 @@ declare
 begin
   select * into strict cfg from config where singleton for update;
   if op='config' then
+    insert into events(kind,details) values('configuration',args - 'actor' || jsonb_build_object('actor',args->>'actor'));
     update config set cap=(args->>'cap')::bigint, model_enabled=(args->>'enabled')::boolean;
     return '{"ok":true}';
   end if;
@@ -42,10 +48,17 @@ begin
   end if;
   if op='admin' then
     return jsonb_build_object('month',cutoff,'committedMicros',used,'capMicros',cfg.cap,
-      'modelEnabled',cfg.model_enabled,'alerts',(select coalesce(jsonb_agg(v),'[]') from unnest(array[50,80,100]) v where used*100>=cfg.cap*v),
+      'modelEnabled',cfg.model_enabled,
+      'events',(select coalesce(jsonb_agg(to_jsonb(q)),'[]') from (select created,kind,details from events order by id desc limit 100) q),
+      'confirmedMicros',(select coalesce(sum(charged),0) from turns where created>=cutoff),
+      'alerts',(select coalesce(jsonb_agg(v),'[]') from unnest(array[50,80,100]) v where used*100>=cfg.cap*v),
       'turns',(select coalesce(jsonb_agg(to_jsonb(q)),'[]') from
         (select created,question,reply->>'content' as answer,reply->>'intent' as intent,metrics,charged,reserved,feedback from turns order by created desc limit 100) q),
       'handoffs',(select coalesce(jsonb_agg(to_jsonb(q)),'[]') from (select sid,rid,kind,email,context,created,(attachment is not null) as has_attachment from handoffs order by created desc limit 100) q));
+  end if;
+  if op='evaluation' then
+    insert into events(kind,details) values('retrieval_evaluation',args);
+    return '{"ok":true}';
   end if;
   if op='attachment' then
     return (select jsonb_build_object('attachment',attachment) from handoffs where sid=k and rid=r);
@@ -56,6 +69,12 @@ begin
     if found then
       if t.fingerprint<>args->>'fingerprint' then return '{"status":"conflict"}'; end if;
       if t.reply is not null then return jsonb_build_object('status','replay','reply',t.reply); end if;
+      select * into strict s from sessions where sid=k;
+      if s.active=r and s.expires<=now() then
+        update sessions set expires=now()+interval '90 seconds' where sid=k;
+        return jsonb_build_object('status','ok','state',s.state,'modelEnabled',cfg.model_enabled and t.reserved=0,'held',t.reserved);
+      end if;
+      if s.active is distinct from r then return '{"status":"conflict"}'; end if;
       return '{"status":"pending"}';
     end if;
     if (select count(*) from turns where network=args->>'network' and created>now()-interval '1 minute')>=30
@@ -81,11 +100,17 @@ begin
     amount:=(args->>'amount')::bigint;
     if not cfg.model_enabled or amount<=0 or t.reserved>0 or t.created<cutoff or used+amount>cfg.cap then return '{"ok":false}'; end if;
     update turns set reserved=amount where sid=k and rid=r;
+    insert into events(kind,details,dedupe)
+    select 'budget_threshold',jsonb_build_object('percent',v,'month',cutoff),cutoff::text||':'||v
+    from unnest(array[50,80,100]) v where (used+amount)*100>=cfg.cap*v on conflict(dedupe) do nothing;
     return '{"ok":true}';
   elsif op='finish' then
     amount:=(args->>'charge')::bigint;
     if amount<0 then raise exception 'Invalid charge'; end if;
-    update turns set charged=coalesce(amount,t.reserved), metrics=args->'metrics',reply=args->'reply' where sid=k and rid=r;
+    if (args#>>'{metrics,safety}')::boolean then
+      insert into events(kind,details) values('safety_escalation',jsonb_build_object('rid',r));
+    end if;
+    update turns set charged=amount, metrics=args->'metrics',reply=args->'reply' where sid=k and rid=r;
     update sessions set active=null,expires=null,state=args->'state',updated=now() where sid=k;
     if args ? 'handoff' then
       insert into handoffs(sid,rid,kind,email,context,attachment) values(k,r,args#>>'{handoff,kind}',args#>>'{handoff,email}',args->'state',args#>'{handoff,attachment}');

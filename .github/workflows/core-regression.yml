@@ -1,0 +1,32 @@
+name: Talos core regression
+on:
+  push:
+    branches: [feature/talos-core-platform]
+  pull_request:
+    paths: ['api/**','lib/**','public/**','supabase/**','test/**','.github/workflows/core-regression.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: fixture
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test/*.test.mjs tools/*.test.mjs
+      - run: psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
+      - run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261204010000_talos_core.sql
+      - run: psql -v ON_ERROR_STOP=1 -f test/talos-ledger.sql
