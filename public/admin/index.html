@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' https://*.supabase.co; base-uri 'none'; form-action 'none'; object-src 'none'">
+<title>Talos AI Console</title>
+<link rel="stylesheet" href="./console.css">
+<script type="module" src="./console.mjs"></script>
+</head>
+<body>
+<div class="shell">
+  <aside>
+    <a class="brand" href="./"><span class="mark" aria-hidden="true">T</span><span>TALOS <small>AI CONSOLE</small></span></a>
+    <nav id="nav" aria-label="Console modules"></nav>
+  </aside>
+  <main>
+    <header><span id="workspace">Management workspace</span><div id="session"></div></header>
+    <div class="body">
+      <div id="message" aria-live="polite"></div>
+      <div id="content"></div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

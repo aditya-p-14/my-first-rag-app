@@ -23,3 +23,7 @@ Run the regression tests with Node 20 or newer:
 To score new retrieval results, keep the case definitions and ranked passages private and run:
 
     node tools/evaluate-retrieval.mjs cases.json ranks.json
+
+## Talos AI Admin Console
+
+Use `/admin/?demo=1` to explore the read-only demo. See [the console guide](docs/talos-admin.md) for module status, staging setup and verification.
