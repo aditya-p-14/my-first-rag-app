@@ -1,7 +1,7 @@
 import {projectUrl,publishableKey} from './cloud-config.mjs'
 const demo=new URLSearchParams(location.search).get('demo')==='1'
 const nav=document.querySelector('#nav'),view=document.querySelector('#view'),notice=document.querySelector('#notice'),refresh=document.querySelector('#refresh')
-const sections=[['Workspace',[['Overview','◫'],['Conversations','≡'],['Review queue','☷'],['Knowledge base','▤']]],['Management',[['Costs','◒'],['Tools','⌘'],['Evaluation','✓'],['Audit log','◷']]]]
+const sections=[['Workspace',[['Overview','panels-top-left'],['Conversations','messages-square'],['Review queue','inbox'],['Knowledge base','book-open']]],['Management',[['Costs','wallet'],['Tools','sliders-horizontal'],['Evaluation','list-checks'],['Audit log','history']]]]
 const names=sections.flatMap(([,items])=>items.map(([name])=>name))
 let data,client,userId,revision=0,pending=false
 const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n}
@@ -17,10 +17,14 @@ function empty(parent,msg){parent.append(node('p',msg,'sub'))}
 function label(text,input){const l=node('label',text+' ');l.append(input);return l}
 function go(name){location.hash=encodeURIComponent(name)}
 function section(){try{const name=decodeURIComponent(location.hash.slice(1));return names.includes(name)?name:'Overview'}catch{return 'Overview'}}
+function glyph(name){
+  const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),use=document.createElementNS(ns,'use')
+  svg.setAttribute('class','icon');svg.setAttribute('aria-hidden','true');use.setAttribute('href','#i-'+name);svg.append(use);return svg
+}
 function buildNav(){
   nav.replaceChildren()
   for(const [group,items] of sections){nav.append(node('span',group,'group'));for(const [name,icon] of items){
-    const b=button(name,()=>go(name)),i=node('span',icon,'icon');i.setAttribute('aria-hidden','true');b.prepend(i);if(name===section())b.setAttribute('aria-current','page');nav.append(b)
+    const b=button(name,()=>go(name)),i=glyph(icon);b.prepend(i);if(name===section())b.setAttribute('aria-current','page');nav.append(b)
   }}
 }
 async function call(op,args={}){
@@ -56,17 +60,17 @@ function overview(){
   const rows=data.turns,open=data.handoffs.filter(h=>h.status!=='closed'),times=rows.map(t=>t.metrics?.durationMs).filter(Number.isFinite)
   const stats=node('div',undefined,'stats')
   for(const [title,val,caption] of [['Recent turns',rows.length,'Latest 100 available'],['Model spend',money(data.confirmedMicros),'Confirmed this month'],['Open handoffs',open.length,'In recent queue'],['Avg. response',times.length?(times.reduce((a,b)=>a+b)/times.length/1000).toFixed(2)+' s':'—','Timed turns in view']]){
-    const s=node('div',undefined,'stat');s.append(node('span',title),node('strong',val),node('small',caption));stats.append(s)
+    const s=node('div',undefined,'stat');s.append(glyph({'Recent turns':'messages-square','Model spend':'wallet','Open handoffs':'inbox','Avg. response':'activity'}[title]),node('span',title),node('strong',val),node('small',caption));stats.append(s)
   }view.append(stats)
   const split=node('div',undefined,'split');view.append(split)
   const activity=panel('Conversation activity',split),days=Array.from({length:7},(_,i)=>{const d=new Date();d.setUTCDate(d.getUTCDate()-6+i);const key=d.toISOString().slice(0,10);return {day:d,count:rows.filter(t=>t.created?.slice(0,10)===key).length}})
   const chart=node('div',undefined,'chart'),axis=node('div',undefined,'axis'),peak=Math.max(1,...days.map(d=>d.count))
   chart.setAttribute('role','img');chart.setAttribute('aria-label',days.map(d=>date(d.day)+': '+d.count+' turns').join(', '))
-  for(const d of days){const bar=node('div',undefined,'bar');bar.style.height=(100*d.count/peak)+'%';bar.title=date(d.day)+' · '+d.count+' turns';chart.append(bar);axis.append(node('span',d.day.toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'})))}
+  for(const d of days){const bar=node('div',undefined,'bar');bar.style.height=(100*d.count/peak)+'%';bar.title=date(d.day)+' · '+d.count+' turns';bar.append(node('span',d.count));chart.append(bar);axis.append(node('span',d.day.toLocaleDateString(undefined,{weekday:'short',timeZone:'UTC'})))}
   activity.append(chart,axis,node('small','Last 7 days (UTC) · recent turns'))
   const budget=panel('Monthly model budget',split,'budget'),m=node('meter');m.min=0;m.max=Math.max(1,data.capMicros);m.value=data.committedMicros;m.setAttribute('aria-label','Budget committed')
   budget.append(node('strong',money(Math.max(0,data.capMicros-data.committedMicros))),node('small','Available after reservations'),m,node('p',money(data.committedMicros)+' of '+money(data.capMicros)+' committed'),button('View costs',()=>go('Costs')))
-  const queue=panel('Needs review');for(const item of open.slice(0,3)){const row=node('div',undefined,'row');row.append(node('strong',item.context?.error||item.email),node('div',[pretty(item.kind),item.context?.model,pretty(item.status)].filter(Boolean).join(' · '),'sub'));queue.append(row)}if(!open.length)empty(queue,'The handoff queue is clear.')
+  const queue=panel('Needs review');for(const item of open.slice(0,3)){const row=node('div',undefined,'row');row.classList.add('case');const info=node('div');info.append(node('strong',item.context?.error||item.email),node('small',[pretty(item.kind),item.context?.model].filter(Boolean).join(' · ')));row.append(glyph(item.kind==='support'?'inbox':'messages-square'),info,node('span',pretty(item.status),'pill'));queue.append(row)}if(!open.length)empty(queue,'The handoff queue is clear.')
   queue.append(button('Open review queue',()=>go('Review queue')))
 }
 function conversations(){const p=panel('Recent conversation turns'),search=node('input');search.type='search';search.placeholder='Search question, answer or intent';search.setAttribute('aria-label',search.placeholder)
@@ -95,7 +99,7 @@ function tools(){const p=panel('Execution controls');for(const id of ['model_sel
 }
 function render(){
   if(!data)return
-  const selected=section();buildNav();view.replaceChildren(node('h1',selected),node('p',({Overview:'Customer activity, spending and work awaiting review.',Conversations:'Inspect customer questions, answers and execution details.','Review queue':'Review consented sales and technical support requests.','Knowledge base':'Investigate questions that need stronger evidence.',Costs:'Monitor monthly usage and adjust the model budget.',Tools:'Manage assistant capabilities and inspect integration access.',Evaluation:'Recorded retrieval evaluations.', 'Audit log':'Operational events and administrative changes.'})[selected],'sub'))
+  const selected=section();document.querySelector('#breadcrumb').textContent=selected;buildNav();view.replaceChildren(node('h1',selected),node('p',({Overview:'Customer activity, spending and work awaiting review.',Conversations:'Inspect customer questions, answers and execution details.','Review queue':'Review consented sales and technical support requests.','Knowledge base':'Investigate questions that need stronger evidence.',Costs:'Monitor monthly usage and adjust the model budget.',Tools:'Manage assistant capabilities and inspect integration access.',Evaluation:'Recorded retrieval evaluations.', 'Audit log':'Operational events and administrative changes.'})[selected],'sub'))
   if(selected==='Overview')overview()
   else if(selected==='Conversations')conversations()
   else if(selected==='Review queue')queue()
