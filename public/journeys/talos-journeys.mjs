@@ -3,7 +3,6 @@ import {classify} from './chat-core.mjs'
 import {matchingPlaybooks,validAliases} from './reviewed-lookup.mjs'
 import {runTool} from './talos-tools.mjs'
 import {collectSalesNumbers,shortlist} from './talos-shortlist.mjs'
-import {tankChoice} from '../talos-parts.mjs'
 import {destinations} from '../talos-catalog.mjs'
 
 const fields = [
@@ -19,9 +18,9 @@ function intentFor(text,state){
   if(/\b(human|technician|escalate|técnico)\b/i.test(text)) return 'escalation'
   if(/\b(my order|order status|track.*order|pedido)\b/i.test(text)) return 'order'
   if(/\b(?:error|fault|warning|disconnected)\b/i.test(text))return 'support'
-  if(/\b(?:spare|replacement|part number|sku|compatible|accessor\w*|repuesto|ypc\.[a-z0-9]+\.[a-z0-9]+|spray tank filter|t[ -]?60x spray tank|orchard mist (?:sprinkler )?kit)\b/i.test(text) || /\b(?:50|60)\s*(?:l|liters?|litres?)\s+(?:spray )?tank\b/i.test(text)) return 'parts'
   if(/\b(navigate|website|financing|contact page|where.*find)\b/i.test(text)) return 'navigation'
   if(/\b(?:my |our )?(?:agras )?t[ -]?\d{2,3}[px]?\s+(?:says|reports|shows|won.t|can.t)|\b(?:abnormality|unable to unlock|keeps disconnecting|link unstable)\b/i.test(text))return 'support'
+  if(/\b(?:spare|replacement|parts?|part number|accessor\w*|repuesto|sku|tank filter|mist(?: sprinkler)? kit)\b|\bypc\./i.test(text)) return 'navigation'
   const base=classify(text)
   if(base!=='general') return base
   if(/\b(falla|avería|alarma|firmware|malfunction)\b/i.test(text)) return 'support'
@@ -32,7 +31,8 @@ function intentFor(text,state){
 const link=(key,label)=>({type:'link',key,label})
 export async function journey(input,previous={},ctx={}){
   const text=input.message, state=structuredClone(previous)
-  const priorIntent=state.intent
+  const priorIntent=state.intent==='parts'?'general':state.intent
+  if (state.intent==='parts') state.intent='general'
   const model=text.match(/\bT[ -]?(\d{2,3}(?:X|P)?)(?!\w)/i)?.[1]?.toUpperCase()
   if(model && state.model!=='T'+model){
     Object.assign(state,{model:'T'+model,firmware:null,error:null,completed:[],reportedChecks:[],safetyHold:false,activeStep:null,asked:[]})
@@ -85,6 +85,17 @@ export async function journey(input,previous={},ctx={}){
         say('Illustrative fleet estimate: '+estimates.join(' or ')+'. Confirm field performance and package details with sales.','Estimación ilustrativa: '+estimates.join(' o ')+'. Confirma los detalles con ventas.')
       }
     }else c.push({type:'calculator'})
+  }else if(ctx.catalog && intent==='general' && model && /tank|capacity|capacidad|tanque/i.test(text)){
+    const rows=await tool('product_lookup',{},{catalog:ctx.catalog})
+    const aircraft=rows.find(p=>p.model==='T'+model)
+    if(aircraft){
+      c.push({type:'aircraft',aircraft})
+      reply.citations.push({url:aircraft.url,label:aircraft.name.slice(0,150)})
+      state.evidence.push(aircraft.id)
+      say('Here is the aircraft from the approved catalog.','Esta es la aeronave del catálogo aprobado.')
+    }else{
+      say('I do not have an approved catalog entry for that aircraft.','No hay una ficha aprobada para esa aeronave.')
+    }
   }else if(intent==='sales'){
     const values=state.requirements
     collectSalesNumbers(text,values)
@@ -94,47 +105,37 @@ export async function journey(input,previous={},ctx={}){
       values[state.awaiting]=text.slice(0,120)
     }
     if(model) state.preference='T'+model
-    const rows=await tool('product_lookup',{})
-    const next=fields.find(([key])=>!values[key])
-    state.awaiting=next?.[0]||null
-    if(next && /compare|comparison/i.test(text)){
-      c.push({type:'comparison',ids:rows.map(p=>p.id)},{type:'calculator'})
-      say('Compare spray tank capacity below. Use your own cost per acre in the calculator.', 'Compara la capacidad de los tanques y usa tu coste por acre.')
-    }else if(next){
-      const es={acreage:'¿Cuántos acres vas a tratar?',crop:'¿Qué cultivo tienes?',passes:'¿Cuántas aplicaciones haces al año?',budget:'¿Cuál es tu presupuesto?',operation:'¿Qué requisitos operativos tienes?'}
-      say(next[1],es[next[0]])
-    }else{
-      const result=shortlist(rows,values,state.preference,input.locale)
-      reply.content=result.content
-      if(/compare|comparison/i.test(text)&&result.options.length)c.push({type:'comparison',ids:result.options.map(p=>p.id)},{type:'calculator'})
-      for(const p of result.options){
-        c.push({type:'product',id:p.id})
-        if(p.id==='T100')c.push({type:'image',id:'t100'})
-        cite(p.id,p.name)
-      }
-      if(result.usedRates)cite('roi','Talos ROI calculator')
-
-    }
-    if(!next||/quote|financ/i.test(text)) c.push({type:'form',kind:'lead'},link('quote','Request a package quote'))
-  }else if(intent==='parts'){
-    const aircraft=state.model||''
-    const sizeOnly=/^\s*(50|60)\s*(?:l|liters?|litres?|litros?)\s*[.!]?\s*$/i.exec(text)
-    const query=priorIntent==='parts' && state.tankChoiceModel===aircraft && sizeOnly ? sizeOnly[1]+'l spray tank' : text
-    const [match]=await tool('compatibility',{model:aircraft,query})
-    state.tankChoiceModel=null
-    if(match){
-      const sku=match.sku?' ('+match.sku+')':''
-      say('Talos lists the '+match.name+sku+' for the '+match.model+'.','Talos incluye el '+match.es+sku+' para el '+match.model+'.')
-      cite(match.key,match.model+' · '+match.name)
-      c.push(link(match.key,input.locale==='es'?'Ver ficha de Talos':'View Talos listing'))
-    }else{
-      if(tankChoice(aircraft,text)){
-        state.tankChoiceModel=aircraft
-        say('Which T60X spray tank do you need, 50 L or 60 L?', '¿Qué tanque de pulverización T60X necesitas, el de 50 L o el de 60 L?')
+    const rows=await tool('product_lookup',{},{catalog:ctx.catalog})
+    const comparison=items=>ctx.catalog
+      ? {type:'aircraft_comparison',aircraft:items.slice(0,6)}
+      : {type:'comparison',ids:items.map(p=>p.id)}
+    if (!rows.length) {
+      say('No approved aircraft are available in this catalog yet. Talos sales can help you compare drones.',
+        'Aún no hay aeronaves aprobadas en este catálogo. Ventas de Talos puede ayudarte a comparar drones.')
+      c.push(link('quote','Contact Talos sales'))
+    } else {
+      const next=fields.find(([key])=>!values[key])
+      state.awaiting=next?.[0]||null
+      if(next && /compare|comparison/i.test(text)){
+        c.push(comparison(rows),{type:'calculator'})
+        say('Compare spray tank capacity below. Use your own cost per acre in the calculator.', 'Compara la capacidad de los tanques y usa tu coste por acre.')
+      }else if(next){
+        const es={acreage:'¿Cuántos acres vas a tratar?',crop:'¿Qué cultivo tienes?',passes:'¿Cuántas aplicaciones haces al año?',budget:'¿Cuál es tu presupuesto?',operation:'¿Qué requisitos operativos tienes?'}
+        say(next[1],es[next[0]])
       }else{
-        say('I could not confirm that fit. What is the aircraft model and the full part number or exact component name?', 'No pude confirmar esa compatibilidad. ¿Cuál es el modelo y el número completo o nombre exacto del repuesto?')
+        const result=shortlist(rows,values,state.preference,input.locale)
+        reply.content=result.content
+        if(/compare|comparison/i.test(text)&&result.options.length)c.push(comparison(result.options),{type:'calculator'})
+        for(const p of result.options.slice(0,6)){
+          c.push(ctx.catalog?{type:'aircraft',aircraft:p}:{type:'product',id:p.id})
+          if(p.id==='T100')c.push({type:'image',id:'t100'})
+          if(ctx.catalog){reply.citations.push({url:p.url,label:p.name.slice(0,150)});state.evidence.push(p.id)}
+          else cite(p.id,p.name)
+        }
+        if(result.usedRates)cite('roi','Talos ROI calculator')
+
       }
-      c.push(link('parts','Browse replacement parts'),link('support','Confirm a part number'))
+      if(!next||/quote|financ/i.test(text)) c.push({type:'form',kind:'lead'},link('quote','Request a package quote'))
     }
   }else if(intent==='order'){
     say(ctx.user?'Your identity is verified. Order lookup requires a connected Shopify customer account.':'Order details require a verified customer account. Talos can help with the order through its contact page.','Consulta tu pedido con Talos mediante la página de contacto.')
@@ -143,7 +144,7 @@ export async function journey(input,previous={},ctx={}){
     say('I can send your summary to the Talos review queue. Include an email for the technician.','Puedo enviar tu resumen a Talos. Incluye tu correo para el técnico.')
     offer()
   }else if(intent==='navigation'){
-    const key=/part/i.test(text)?'parts':/support/i.test(text)?'support':'quote'
+    const key=/support/i.test(text)?'support':'quote'
     await tool('navigation',{key})
     say(/financ/i.test(text)?'Ask Talos sales about financing options for your package.':'Here is the Talos page for that request.','Aquí está la página de Talos para tu consulta.')
     c.push(link(key,key==='quote'?'Contact Talos':'Open '+key))
@@ -209,7 +210,7 @@ export async function journey(input,previous={},ctx={}){
       }
     }
   }else{
-    say('I can help with sprayer selection, parts, operating costs, or an aircraft warning. What are you working on?','Puedo ayudarte con drones agrícolas, repuestos, costes o un aviso de la aeronave.')
+    say('I can help with sprayer selection, operating costs, or an aircraft warning. What are you working on?','Puedo ayudarte con drones agrícolas, costes o un aviso de la aeronave.')
     reply.actions=['Compare sprayers','Estimate ROI','Troubleshoot an error']
   }
   const permittedForms={lead:'sales_capture',support:'support_capture'}

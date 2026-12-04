@@ -12,7 +12,12 @@ export function approvedURL(value){
       ['talosdrones.com','www.dji.com','ag.dji.com','dl.djicdn.com'].includes(u.hostname)
   }catch{return false}
 }
+export function validAircraft(row){
+  return !!row && str(row.id,100) && str(row.name,200) && approvedURL(row.url) &&
+    (row.tank===null || typeof row.tank==='number' && Number.isFinite(row.tank) && row.tank>0)
+}
 const component={
+  aircraft:c=>validAircraft(c.aircraft),aircraft_comparison:c=>array(c.aircraft,6,validAircraft),
   product:c=>product(c.id),comparison:c=>array(c.ids,6,product),
   calculator:()=>true,link:c=>key(c.key)&&str(c.label,100),
   checklist:c=>str(c.key,200)&&array(c.items,12,v=>str(v,800)),

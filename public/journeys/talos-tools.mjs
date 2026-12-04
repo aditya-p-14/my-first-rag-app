@@ -1,6 +1,5 @@
 import {executeCalculator} from '../talos-calculator.mjs'
-import {products,accessories,destinations} from '../talos-catalog.mjs'
-import {compatibleParts} from '../talos-parts.mjs'
+import {products,destinations} from '../talos-catalog.mjs'
 const plain = x => !!x && Object.getPrototypeOf(x) === Object.prototype
 const definitions = new Map()
 function register(id, permission, validate, run, output){
@@ -10,10 +9,7 @@ for(const id of ['annual_savings','payback','drone_recommendation']){
   register(id,'public',plain, x=>executeCalculator(id,x),plain)
 }
 register('product_lookup','public',x=>plain(x)&&(!x.model||typeof x.model==='string'),
-  x=>products.filter(p=>!x.model||p.id===x.model),Array.isArray)
-register('compatibility','public',x=>plain(x)&&typeof x.model==='string'&&
-  (x.query===undefined || (typeof x.query==='string' && x.query.length<=2000)),
-  x=>x.query===undefined ? (Object.hasOwn(accessories,x.model)?[accessories[x.model]]:[]) : compatibleParts(x.model,x.query),Array.isArray)
+  async (x,c)=>(c.catalog?await c.catalog():products).filter(p=>!x.model||p.id===x.model),Array.isArray)
 register('navigation','public',x=>plain(x)&&Object.hasOwn(destinations,x.key),x=>destinations[x.key],x=>typeof x==='string')
 register('hybrid_retrieval','owner',x=>plain(x)&&typeof x.question==='string'&&x.question.length<=1000,
   (x,c)=>c.retrieve(c.authorization,x.question,x.vector),Array.isArray)

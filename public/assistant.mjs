@@ -37,6 +37,8 @@ function formCard(kind){
   return form
 }
 const components={
+  aircraft(c){const p=c.aircraft,el=node('section',undefined,'card');el.append(node('h3',p.name),node('p',p.tank===null?'Spray tank capacity unavailable':p.tank+' L spray tank'),anchor(null,'View aircraft',p.url));return el},
+  aircraft_comparison(c){const t=node('table'),h=t.createTHead().insertRow();for(const s of ['Aircraft','Spray tank'])h.append(node('th',s));const b=t.createTBody();for(const p of c.aircraft){const r=b.insertRow();r.insertCell().append(anchor(null,p.name,p.url));r.insertCell().textContent=p.tank===null?'Unavailable':p.tank+' L'}return t},
   product(c){const p=products.find(x=>x.id===c.id),el=node('section',undefined,'card');el.append(node('h3',p.name),node('p',p.tank+' L spray tank'),anchor(p.id,'View product'));return el},
   comparison(c){const t=node('table'),h=t.createTHead().insertRow();for(const s of ['Aircraft','Spray tank'])h.append(node('th',s));const b=t.createTBody();for(const id of c.ids){const p=products.find(x=>x.id===id),r=b.insertRow();r.insertCell().append(anchor(id,p.name));r.insertCell().textContent=p.tank+' L'}return t},
   calculator(){const f=node('iframe');f.title='Agricultural operation calculator';f.src='/roi-calculator.html';f.loading='lazy';return f},
@@ -120,9 +122,9 @@ if(restore){
     const response=await fetch('/api/core',{method:'POST',headers:{'Content-Type':'application/json','X-Talos-Session':session},body:'{"op":"resume"}'})
     if(response.ok){
       const rows=await response.json()
-      if(Array.isArray(rows)&&rows.length&&rows.every(r=>validReply(r.reply)&&typeof r.question==='string')){
+      if(Array.isArray(rows)){
         $('#intro')?.remove()
-        for(const row of rows){thread.append(node('p',row.question,'message user'));render(row.reply,row.rid)}
+        for(const row of rows.filter(r=>r?.reply?.intent!=='parts'&&validReply(r?.reply)&&typeof r.question==='string')){thread.append(node('p',row.question,'message user'));render(row.reply,row.rid)}
       }
     }
   }catch{status.textContent='Conversation history is temporarily unavailable.'}
