@@ -40,7 +40,7 @@ Use `http://localhost:8000/admin/?demo=1` for static review. Apply the new migra
 ## Authorized staging setup
 
 1. Use a protected Vercel preview with repository-root Functions resolution and `public` for static output. With the Other framework preset, Vercel recognizes `public` as static output. Verify that POST `/api/talos-admin` reaches the handler. [Vercel build settings](https://vercel.com/docs/builds/configure-a-build)
-2. Set the preview-only variables from `.env.example` using an isolated Supabase project. Use its modern publishable key for the browser, and its service-role credential only on the server. Apply just the additive Talos migration in staging. The API rejects production mode and the known live Supabase URL.
+2. Set the preview-only variables from `.env.example` using an isolated Supabase project. Use its modern publishable key for the browser, and its service-role credential only on the server. Apply just the additive Talos migration in staging. The API rejects production mode. To use Talos CB on a protected Vercel preview, configure its project URL and keys in the Preview environment and set `TALOS_ALLOW_CB_ADMIN_PREVIEW=true` there. Keep the service credential server-side. Use an existing user with verified MFA and an active staff profile. The private document index also requires the corpus owner session.
 3. Provision a confirmed password-based user with a verified TOTP factor through a trusted Supabase Auth client. The console supports challenge and verification. Use the staging SQL editor to bootstrap the first admin by UUID, then use Security for subsequent memberships. [Supabase authenticator setup](https://supabase.com/docs/guides/auth/auth-mfa/totp)
 
    ```sql
