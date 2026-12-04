@@ -23,3 +23,21 @@ begin
   if result->>'committedMicros' is distinct from '100' or result->>'confirmedMicros' is distinct from '20' or jsonb_array_length(result->'alerts')<>3 then raise exception 'admin accounting %',result; end if;
 end $$;
 rollback;
+begin;
+do $$
+declare k jsonb:='{"sid":"lease","principal":"guest","rid":"4c3301d5-d59c-4d9a-950b-d3b89cf40287","fingerprint":"fixture","network":"test"}'; r jsonb;
+begin
+  perform public.talos_core_rpc('config','{"cap":100,"enabled":true}');
+  perform public.talos_core_rpc('begin',k);
+  perform public.talos_core_rpc('reserve',k||'{"amount":40}');
+  update talos_core.sessions set expires=now()-interval '1 second' where sid='lease';
+  r:=public.talos_core_rpc('begin',k);
+  if r->>'held' is distinct from '40' or r->>'modelEnabled' is distinct from 'false' then raise exception 'ambiguous retry %',r; end if;
+  perform public.talos_core_rpc('finish',k||'{"state":{},"reply":{"version":1},"charge":null,"metrics":{}}');
+  if jsonb_array_length(public.talos_core_rpc('resume',k||'{"principal":"other"}'))<>0 then raise exception 'resume identity leak'; end if;
+  perform public.talos_core_rpc('tool','{"id":"model_selection","enabled":false}');
+  perform public.talos_core_rpc('metric','{"kind":"owner_hybrid","ms":3,"hits":2}');
+  perform public.talos_core_rpc('metric','{"kind":"owner_hybrid","ms":5,"hits":1}');
+  if (select details->>'count' from talos_core.events where kind='owner_hybrid') is distinct from '2' then raise exception 'missing metrics'; end if;
+end $$;
+rollback;

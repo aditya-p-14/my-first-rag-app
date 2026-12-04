@@ -1,4 +1,5 @@
 // CI fixture. Serve the real widget and Vercel handler against a disposable PostgreSQL database.
+import {randomUUID} from 'node:crypto'
 import http from 'node:http'
 import path from 'node:path'
 import {readFile} from 'node:fs/promises'
@@ -21,6 +22,9 @@ const handler=createCoreHandler({env:{TALOS_SESSION_SECRET:'fixture-not-a-produc
 const root=path.resolve('public')
 const server=http.createServer(async(req,res)=>{
   try{
+    if(req.url==='/shop-fixture'){
+      res.setHeader('Content-Type','text/html');res.end('<!doctype html><title>Shop fixture</title><iframe title="Talos assistant" src="http://127.0.0.1:'+server.address().port+'/assistant.html"></iframe>');return
+    }
     if(req.url==='/api/core'){
       let data='';for await(const bytes of req)data+=bytes
       req.body=JSON.parse(data);if(req.body.message)turns++
@@ -36,6 +40,13 @@ const server=http.createServer(async(req,res)=>{
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
 let browser
 try{
+  const ledgerKeys=['left','right'].map(sid=>({sid,principal:sid,network:'race-fixture',rid:randomUUID(),fingerprint:'race'}))
+  await rpc('config',{cap:100,enabled:true})
+  await Promise.all(ledgerKeys.map(k=>rpc('begin',k)))
+  const reservations=await Promise.all(ledgerKeys.map(k=>rpc('reserve',{...k,amount:60})))
+  assert.equal(reservations.filter(x=>x.ok).length,1)
+  await Promise.all(ledgerKeys.map(k=>rpc('finish',{...k,reply:{},state:{},metrics:{},charge:0})))
+  await rpc('config',{cap:25000000,enabled:false})
   browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--no-sandbox']})
   const page=await browser.newPage({viewport:{width:375,height:812}})
   const errors=[];page.on('pageerror',e=>errors.push(e.message))
@@ -56,5 +67,10 @@ try{
   await page.getByText(/Your request is in the Talos review queue/).waitFor()
   await page.reload();await page.getByText(/Your request is in the Talos review queue/).waitFor()
   await page.setViewportSize({width:1100,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
+  const embedded=await browser.newPage()
+  await embedded.goto('http://localhost:'+server.address().port+'/shop-fixture')
+  const widget=embedded.frameLocator('iframe').first()
+  await widget.getByRole('button',{name:'Compare sprayers',exact:true}).click()
+  await widget.getByRole('cell',{name:'40 L'}).waitFor()
   assert.deepEqual(errors,[]);console.log('Desktop/mobile widget, calculator, streaming, consent, SQL persistence and reload passed.')
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}

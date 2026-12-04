@@ -92,7 +92,7 @@ test('budget denial and unknown provider usage never trigger a second provider r
     const h=harness({env:{TALOS_SESSION_SECRET:'z'.repeat(32),TALOS_CORE_ENABLED:'true',TALOS_PAID_AUTHORIZED:'true',TALOS_ECONOMY_MODEL:JSON.stringify({model:'fixture',input:1,cached:0,output:1}),TALOS_MODEL_KEY:'fixture'},
       rpc:async(op,a)=>{if(op==='begin')return {status:'ok',state:{},modelEnabled:true};if(op==='reserve')return {ok:allow};finish=a;return {status:'ok'}},
       fetchImpl:async()=>{fetches++;throw Error('timeout')}})
-    assert.equal((await h.send(turn('What is the orchard mist kit?'))).code,200)
+    assert.equal((await h.send(turn('What is available for the T100 orchard?'))).code,200)
     assert.equal(fetches,allow?1:0);assert.equal(finish.charge,allow?null:0)
   }
 })
@@ -104,4 +104,33 @@ test('identity, request shape and replay protection entry point',async()=>{
   const r=await h.send(forged);assert.equal(r.value.state.model,null)
   assert.deepEqual((await h.send(forged)).value,r.value)
   assert.equal(h.calls.filter(x=>x.op==='finish').length,1)
+})
+test('Spanish case triage, public citation provenance and technician fallback',async()=>{
+  const s=await journey(turn('T55 alarma',{locale:'es'}))
+  assert.match(s.reply.content,/firmware/);assert.equal(s.state.model,'T55')
+  const r=await journey(turn('humo',{locale:'es'}),s.state)
+  assert.match(r.reply.content,/técnico/);assert.equal(r.state.safety,true)
+  assert.equal(validReply({...r.reply,citations:[{url:'https://talosdrones.com.evil.example/guide',label:'Guide'}]}),false)
+  assert.equal(validReply({...r.reply,citations:[{url:'https://dl.djicdn.com/guide.pdf',label:'Guide'}]}),true)
+})
+test('ROI snapshots are recomputed from bounded inputs, without a model call',async()=>{
+  const h=harness()
+  const roi={mode:'annual_savings',assumptions:{farmland:1000,passes:2,droneCost:3,currentCost:7,droneFuel:.1,currentFuel:.2,gasPrice:4,dieselPrice:4}}
+  let r=await h.send(turn('Use my figures',{roi}))
+  assert.equal(r.code,200);assert.match(r.value.content,/8,000/);assert.equal(r.value.components[0].type,'chart')
+  assert.equal(h.calls.filter(x=>x.op==='reserve').length,0)
+  roi.assumptions.farmland=-1;r=await h.send(turn('Use estimates',{roi}));assert.equal(r.code,400)
+})
+test('tool controls remove forms; an unverified model never receives a different model’s tank capacity',async()=>{
+  const r=await journey(turn('Need a human technician'),{}, {controls:{support_capture:false}})
+  assert.equal(r.reply.components.some(c=>c.type==='form'),false)
+  const h=harness();const result=await h.send(turn('What is the T55 tank capacity?'))
+  assert.equal(result.value.citations.length,0)
+})
+test('operator-approved FAQs can answer general questions in Spanish with a public source',async()=>{
+  const {approvedFacts,candidates}=await import('../lib/talos-provider.mjs')
+  const faq={id:'fixture',tags:['registro'],en:'Reviewed example.',es:'Ejemplo revisado.',url:'https://talosdrones.com/pages/contact'}
+  const corpus=approvedFacts(JSON.stringify([faq]))
+  assert.equal(candidates('¿Qué es el registro?',corpus)[0].es,'Ejemplo revisado.')
+  assert.throws(()=>approvedFacts(JSON.stringify([{...faq,url:'https://attacker.invalid/manual'}])))
 })

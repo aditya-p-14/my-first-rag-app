@@ -4,7 +4,7 @@ const $=s=>document.querySelector(s)
 const thread=$('#thread'), composer=$('#composer'), box=$('#message'), status=$('#status')
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el}
 function button(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
-function anchor(key,label){const a=node('a',label);a.href=destinations[key];a.target='_blank';a.rel='noopener noreferrer';return a}
+function anchor(key,label,url){const a=node('a',label);a.href=destinations[key]||url;a.target='_blank';a.rel='noopener noreferrer';return a}
 function label(text,input){const l=node('label',text+' ');l.append(input);return l}
 function markdown(text){
   const frag=document.createDocumentFragment()
@@ -38,7 +38,7 @@ const components={
   comparison(c){const t=node('table'),h=t.createTHead().insertRow();for(const s of ['Aircraft','Spray tank'])h.append(node('th',s));const b=t.createTBody();for(const id of c.ids){const p=products.find(x=>x.id===id),r=b.insertRow();r.insertCell().append(anchor(id,p.name));r.insertCell().textContent=p.tank+' L'}return t},
   calculator(){const f=node('iframe');f.title='Agricultural operation calculator';f.src='/roi-calculator.html';f.loading='lazy';return f},
   checklist(c){const el=node('section'),list=node('ol');for(const item of c.items)list.append(node('li',item));el.append(list);for(const [k,title] of [['resolved','Resolved'],['persists','Still happening'],['unable','Unable to check']])el.append(button(title,()=>send(title,{outcome:k,diagnosticKey:c.key})));return el},
-  image(c){const img=node('img');Object.assign(img,media[c.id]);img.loading='lazy';return img},
+  image(c){const img=node('img');Object.assign(img,media[c.id]||{src:c.url,alt:c.alt});img.loading='lazy';return img},
   chart(c){const fig=node('figure');const max=Math.max(1,...c.points.map(p=>Math.abs(p.value)));for(const p of c.points){const bar=node('meter');bar.min=0;bar.max=max;bar.value=Math.abs(p.value);fig.append(label(p.label+' '+p.value.toLocaleString(),bar))}return fig},
   link:c=>anchor(c.key,c.label),form:c=>formCard(c.kind)
 }
@@ -47,7 +47,7 @@ function render(r,requestId){
   for(const el of thread.querySelectorAll('.answer button,.answer input'))el.disabled=true
   const el=node('article',undefined,'message answer');el.append(node('span','Talos','byline'),markdown(r.content))
   for(const c of r.components)el.append(components[c.type](c))
-  if(r.citations.length){const details=node('details',undefined,'sources');details.append(node('summary','Sources'));for(const c of r.citations)details.append(anchor(c.key,c.label));el.append(details)}
+  if(r.citations.length){const details=node('details',undefined,'sources');details.append(node('summary','Sources'));for(const c of r.citations)details.append(anchor(c.key,c.label,c.url));el.append(details)}
   const actions=node('div',undefined,'actions');for(const a of r.actions)actions.append(button(a,()=>send(a)));el.append(actions)
   if(requestId){
     const feedback=button('Helpful',async()=>{
