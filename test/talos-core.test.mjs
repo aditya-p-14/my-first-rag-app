@@ -134,3 +134,12 @@ test('operator-approved FAQs can answer general questions in Spanish with a publ
   assert.equal(candidates('¿Qué es el registro?',corpus)[0].es,'Ejemplo revisado.')
   assert.throws(()=>approvedFacts(JSON.stringify([{...faq,url:'https://attacker.invalid/manual'}])))
 })
+test('controller-reported symptoms route to support and repeated attempts do not loop',async()=>{
+  const ctx={books:[{id:'demo',model:'T55',firmware:'all',error:'link abnormality',title:'Reviewed fixture',source:'support',steps:['Record the on-screen warning.']}]}
+  let r=await journey(turn('My T55 says internal USB link abnormality'),{},ctx)
+  assert.equal(r.reply.intent,'support')
+  r=await journey(turn('unknown'),r.state,ctx);assert.equal(r.reply.components[0].type,'checklist')
+  r=await journey(turn('I already did that'),r.state,ctx);assert.match(r.reply.content,/already tried/)
+  r=await journey(turn('I already did that'),r.state,ctx);assert.equal(r.state.escalation,'offered')
+  assert.equal(r.state.reportedChecks.length,1)
+})
