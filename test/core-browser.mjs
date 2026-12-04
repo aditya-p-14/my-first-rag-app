@@ -38,7 +38,7 @@ const server=http.createServer(async(req,res)=>{
   }catch{res.statusCode=404;res.end()}
 })
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
-let browser
+let browser,page
 try{
   const ledgerKeys=['left','right'].map(sid=>({sid,principal:sid,network:'race-fixture',rid:randomUUID(),fingerprint:'race'}))
   await rpc('config',{cap:100,enabled:true})
@@ -48,7 +48,7 @@ try{
   await Promise.all(ledgerKeys.map(k=>rpc('finish',{...k,reply:{},state:{},metrics:{},charge:0})))
   await rpc('config',{cap:25000000,enabled:false})
   browser=await chromium.launch({executablePath:process.env.CHROME_BIN||'/usr/bin/google-chrome',args:['--no-sandbox']})
-  const page=await browser.newPage({viewport:{width:375,height:812}})
+  page=await browser.newPage({viewport:{width:375,height:812}})
   const errors=[];page.on('pageerror',e=>errors.push(e.message))
   await page.goto('http://127.0.0.1:'+server.address().port+'/assistant.html')
   await page.getByRole('button',{name:'Compare sprayers',exact:true}).click()
@@ -56,6 +56,7 @@ try{
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
   async function send(message){await page.locator('#message').fill(message);await page.locator('#send').click()}
   await send('Estimate ROI')
+  await page.getByText(/Enter your assumptions to compare annual savings/).waitFor()
   const calc=page.frameLocator('iframe').last()
   const acres=calc.locator('[name=farmland]');await acres.fill('800');await calc.getByText('Annual operating costs',{exact:true}).waitFor()
   assert.equal(turns,2)
@@ -73,4 +74,7 @@ try{
   await widget.getByRole('button',{name:'Compare sprayers',exact:true}).click()
   await widget.getByRole('cell',{name:'40 L'}).waitFor()
   assert.deepEqual(errors,[]);console.log('Desktop/mobile widget, calculator, streaming, consent, SQL persistence and reload passed.')
+}catch(error){
+  if(page)console.error('Fixture turns:',turns,'Widget state:',await page.locator('main').innerText().catch(()=>''),'Frames:',page.frames().map(f=>f.url()))
+  throw error
 }finally{await browser?.close();await new Promise(resolve=>server.close(resolve))}

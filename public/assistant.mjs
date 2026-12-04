@@ -61,10 +61,12 @@ function render(r,requestId){
 let restore=false
 let session=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
 try{if(/^[a-f0-9]{64}$/.test(sessionStorage.talosCore)){session=sessionStorage.talosCore;restore=true}else sessionStorage.talosCore=session}catch{}
-let busy=false
+let busy=false,pendingCalculator=null
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.data?.type!=='talos.roi.v1'||![...thread.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source))return
-  send('Use my calculator assumptions',{roi:{mode:e.data.mode,assumptions:e.data.assumptions}})
+  const roi={mode:e.data.mode,assumptions:e.data.assumptions}
+  if(busy){pendingCalculator=roi;return}
+  send('Use my calculator assumptions',{roi})
 })
 async function send(message,extra={},retry){
   if(busy||!message.trim())return
@@ -84,7 +86,10 @@ async function send(message,extra={},retry){
     }else result=await response.json()
     render(result,input.requestId);status.textContent=''
   }catch(e){status.textContent=e.message+' ';status.append(button('Retry',()=>send(message,extra,input)))}
-  finally{busy=false;$('#send').disabled=false;box.focus()}
+  finally{
+    busy=false;$('#send').disabled=false;box.focus()
+    if(pendingCalculator){const roi=pendingCalculator;pendingCalculator=null;await send('Use my calculator assumptions',{roi})}
+  }
 }
 composer.onsubmit=e=>{e.preventDefault();send(box.value.trim())}
 box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();composer.requestSubmit()}}
