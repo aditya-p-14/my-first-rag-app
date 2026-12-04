@@ -1,10 +1,27 @@
 import {chatErrorMessage} from './talos-chat-error.mjs'
 import {validReply,media} from './talos-contract.mjs'
 import {products,destinations} from './talos-catalog.mjs'
-const demo=new URLSearchParams(location.search).get('demo')==='1'
-const demoChat=demo?(await import('./talos-demo.mjs')).createDemoChat():null
 const $=s=>document.querySelector(s)
 const thread=$('#thread'), composer=$('#composer'), box=$('#message'), status=$('#status')
+const themeButton = $('#theme')
+const preferredTheme = matchMedia('(prefers-color-scheme: dark)')
+const themeKey = 'talos.chat.appearance'
+let appearance
+try { appearance = localStorage.getItem(themeKey) } catch {}
+function applyAppearance() {
+  const dark = appearance === 'dark' || (appearance !== 'light' && preferredTheme.matches)
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  themeButton.setAttribute('aria-pressed', String(dark))
+}
+themeButton.onclick = () => {
+  appearance = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
+  try { localStorage.setItem(themeKey, appearance) } catch {}
+  applyAppearance()
+}
+preferredTheme.addEventListener('change', applyAppearance)
+applyAppearance()
+const demo=new URLSearchParams(location.search).get('demo')==='1'
+const demoChat=demo?(await import('./talos-demo.mjs')).createDemoChat():null
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el}
 function button(label,fn){const b=node('button',label);b.type='button';b.onclick=fn;return b}
 function anchor(key,label,url){const a=node('a',label);a.href=destinations[key]||url;a.target='_blank';a.rel='noopener noreferrer';return a}
