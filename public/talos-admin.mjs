@@ -2,7 +2,10 @@
 export function mountTalosOperations(root,getToken){
   const el=(tag,text)=>Object.assign(document.createElement(tag),{textContent:text??''})
   const panel=el('details'),summary=el('summary','Talos AI operations'),body=el('section'),status=el('p')
-  status.setAttribute('role','status');panel.append(summary,status,body);root.append(panel)
+  status.setAttribute('role','status');panel.append(summary,status,body)
+  const consoleLink=el('a','Open Talos AI Console ↗')
+  consoleLink.href='/admin.html'
+  root.append(consoleLink,panel)
   let generation=0
   async function call(op,fields={}){
     const token=await getToken()
@@ -61,5 +64,5 @@ export function mountTalosOperations(root,getToken){
     }catch(err){if(version===generation)status.textContent=err.message}
   }
   panel.ontoggle=()=>{if(panel.open)load();else{generation++;body.replaceChildren();status.textContent=''}}
-  return signedIn=>{generation++;panel.open=false;panel.hidden=!signedIn;body.replaceChildren();status.textContent=''}
+  return signedIn=>{consoleLink.hidden=!signedIn;generation++;panel.open=false;panel.hidden=!signedIn;body.replaceChildren();status.textContent=''}
 }
