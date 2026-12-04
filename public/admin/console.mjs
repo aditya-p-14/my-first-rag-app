@@ -146,10 +146,28 @@ function privateIndexPanel() {
     });
     return panel;
 }
+function mockLogin() {
+    content.append(node('h1', 'Mock staff sign-in'), node('p', 'Use the sample credentials to open the demo console. This sign-in uses fictional data.'));
+    const form = node('form', '', 'login');
+    const email = input('Mock email', 'email');
+    const password = input('Mock password', 'password');
+    email.control.autocomplete = 'off';
+    password.control.autocomplete = 'off';
+    form.append(email.wrapper, password.wrapper);
+    formHandler(form, async ()=>{
+        if (Date.now() >= Date.UTC(2026, 11, 5, 17)) throw new Error('The temporary mock sign-in has expired. You can still open the demo.');
+        if (email.control.value.trim().toLowerCase() !== 'demo@talos.example' || password.control.value !== 'TalosDemo26!') throw new Error('Check the sample email and password.');
+        location.replace('?demo=1');
+    }).textContent = 'Sign in to demo';
+    const demoLink = node('a', 'Open management demo');
+    demoLink.href = '?demo=1';
+    content.append(form, demoLink);
+}
 function login() {
     content.append(node('h1', 'Management'), node('p', 'Use your Talos staff account and authenticator app.'));
     const demoLink = node('a', 'Open management demo');
-    demoLink.href = '?demo=1';
+    demoLink.href = '?mock=1';
+    demoLink.textContent = 'Try mock staff sign-in';
     content.append(demoLink, privateIndexPanel());
     const form = node('form', '', 'login');
     const email = input('Work email', 'email');
@@ -739,7 +757,8 @@ async function draw() {
     sessionBar.replaceChildren();
     const role = currentRole();
     if (!role) {
-        login();
+        if (new URLSearchParams(location.search).get('mock') === '1') mockLogin();
+        else login();
         return;
     }
     if (demo) {
