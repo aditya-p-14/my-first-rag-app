@@ -92,7 +92,7 @@ test('budget denial and unknown provider usage never trigger a second provider r
     const h=harness({env:{TALOS_SESSION_SECRET:'z'.repeat(32),TALOS_CORE_ENABLED:'true',TALOS_PAID_AUTHORIZED:'true',TALOS_ECONOMY_MODEL:JSON.stringify({model:'fixture',input:1,cached:0,output:1}),TALOS_MODEL_KEY:'fixture'},
       rpc:async(op,a)=>{if(op==='begin')return {status:'ok',state:{},modelEnabled:true};if(op==='reserve')return {ok:allow};finish=a;return {status:'ok'}},
       fetchImpl:async()=>{fetches++;throw Error('timeout')}})
-    assert.equal((await h.send(turn('What is available for the T100 orchard?'))).code,200)
+    assert.equal((await h.send(turn('What is the tank capacity?'))).code,200)
     assert.equal(fetches,allow?1:0);assert.equal(finish.charge,allow?null:0)
   }
 })

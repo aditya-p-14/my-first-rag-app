@@ -1,5 +1,4 @@
 import {models} from '../talos-calculator.mjs'
-import {accessories} from '../talos-catalog.mjs'
 
 const numeric = '(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?'
 const count = value => Number(String(value).replaceAll(',', ''))
@@ -53,22 +52,17 @@ export function shortlist(rows, values, preference, locale='en') {
   let usedRates = false
   const daily = Math.max(target ? count(target[1]) : 0, byWindow, bySeason)
   const minTank = operation.match(/(?:at least|minimum|min)\s*(\d+(?:\.\d+)?)\s*(?:l\b|lit(?:er|re))/i)
-  const orchard = /almond|walnut|orchard/i.test(values.crop)
-  let options = rows.filter(p => (!preference || p.id === preference) && (!minTank || p.tank >= Number(minTank[1])))
-  if (orchard && !preference) options = options.filter(p => accessories[p.id]?.includes('orchard'))
+  let options = rows.filter(p => (!preference || (p.model??p.id) === preference) && (!minTank || p.tank >= Number(minTank[1])))
   if (daily && Number.isFinite(daily)) {
-    const rates = options.filter(p => models[p.id]).map(p => p.id+' '+format(models[p.id].daily))
+    const rates = options.filter(p => models[p.model??p.id]).map(p => (p.model??p.id)+' '+format(models[p.model??p.id].daily))
     if (rates.length) {
       usedRates = true
       sentences.push(es ? `Tu meta es ${format(daily)} acres/día. El calculador supone ${rates.join(', ')} acres/día por aeronave. Confirma el rendimiento en tu campo.` : `Your target is ${format(daily)} acres/day. The calculator assumes ${rates.join(', ')} acres/day per aircraft. Confirm actual throughput for your fields and refill setup.`)
-      options = options.filter(p => models[p.id]?.daily >= daily)
     }
+    options = options.filter(p => models[p.model??p.id]?.daily >= daily)
   }
   if (options.length) {
-    sentences.push(es ? `Opciones para cotizar: ${options.map(p=>p.id).join(', ')}.` : `Shortlist for a quote: ${options.map(p=>p.id).join(', ')}.`)
-    if (orchard && options.some(p => accessories[p.id]?.includes('orchard'))) {
-      sentences.push(es ? 'Talos publica un kit de nebulización opcional para el T100.' : 'Talos lists an optional orchard mist kit for the T100.')
-    }
+    sentences.push(es ? `Opciones para cotizar: ${options.map(p=>p.name).join(', ')}.` : `Shortlist for a quote: ${options.map(p=>p.name).join(', ')}.`)
   } else {
     sentences.push(es ? 'No encontramos una sola aeronave del catálogo que cumpla los criterios comprobados. Ventas puede revisar otras configuraciones o una flota.' : 'No single catalog aircraft meets the criteria we could check. Sales can check other configurations or a fleet.')
   }
