@@ -1,0 +1,37 @@
+begin;
+create schema talos_products;
+create table talos_products.sources(id bigint primary key,url text);
+create table talos_products.products(id bigint primary key,handle text,name text,category text,approved boolean,source_id bigint);
+create table talos_products.specifications(product_id bigint,attribute text,value text,unit text,source_id bigint);
+insert into talos_products.sources values(1,'https://talosdrones.com/products/test-drone');
+insert into talos_products.products values(1,'test-drone','Test T50','aircraft',false,1),(2,'part','Not a drone','part',false,1);
+insert into talos_products.specifications values(1,'spray_tank_capacity','40','L',1);
+insert into auth.users(id) values('11000000-0000-4000-8000-000000000001'),('11000000-0000-4000-8000-000000000002');
+insert into talos_ops.staff_profiles values('11000000-0000-4000-8000-000000000001','admin',true),('11000000-0000-4000-8000-000000000002','sales',true);
+set local role service_role;
+do $$
+declare a uuid:='11000000-0000-4000-8000-000000000001'; s uuid:='11000000-0000-4000-8000-000000000002'; rows jsonb; command jsonb; result jsonb;
+begin
+  if has_function_privilege('anon','public.talos_staff_release(uuid,text,jsonb)','execute') or has_function_privilege('authenticated','public.talos_staff_release(uuid,text,jsonb)','execute') then raise exception 'Public execution granted'; end if;
+  begin perform public.talos_staff_release(gen_random_uuid(),'aircraft','{}');raise exception 'Nonstaff read';exception when insufficient_privilege then null;end;
+  rows:=public.talos_staff_release(s,'aircraft','{}');
+  if jsonb_array_length(rows)<>1 then raise exception 'Parts visible';end if;
+  command:=jsonb_build_object('id','1','name','Reviewed T50','approved',true,'version',rows#>>'{0,version}');
+  begin perform public.talos_staff_release(a,'save_aircraft',command);raise exception 'Unreviewed approval';exception when invalid_parameter_value then null;end;
+  command:=command||'{"reviewed":true}';
+  begin perform public.talos_staff_release(s,'save_aircraft',command);raise exception 'Sales approved aircraft';exception when insufficient_privilege then null;end;
+  perform public.talos_staff_release(a,'save_aircraft',command);
+  if not public.talos_approved_aircraft_catalog() @> '[{"id":"test-drone","name":"Reviewed T50","tank":40}]' then raise exception 'Approval did not reach customer catalog';end if;
+  begin perform public.talos_staff_release(a,'save_aircraft',command);raise exception 'Stale edit accepted';exception when serialization_failure then null;end;
+  rows:=public.talos_staff_release(a,'aircraft','{}');
+  perform public.talos_staff_release(a,'save_aircraft',jsonb_build_object('id','1','name','Reviewed T50','approved',false,'version',rows#>>'{0,version}'));
+  if public.talos_approved_aircraft_catalog()<>'[]' then raise exception 'Revocation did not reach chat';end if;
+  result:=public.talos_staff_release(a,'save_playbook_draft',jsonb_build_object('id',a,'version',0,'body','{"title":"Incomplete staff draft"}'::jsonb));
+  if result->>'version'<>'1' then raise exception 'Draft save failed';end if;
+  begin perform public.talos_staff_release(a,'save_playbook_draft',jsonb_build_object('id',a,'version',0,'body','{}'::jsonb));raise exception 'Stale draft accepted';exception when serialization_failure then null;end;
+  result:=public.talos_staff_release(a,'release_status','{}');
+  if result->>'supportDrafts'<>'1' or result->>'publishedPlaybooks'<>'0' then raise exception 'Draft leaked into publications';end if;
+end $$;
+reset role;
+do $$begin if (select count(*) from talos_ops.aircraft_reviews)<>2 then raise exception 'Review audit missing';end if;end $$;
+rollback;

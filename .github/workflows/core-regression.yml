@@ -1,9 +1,9 @@
 name: Talos core regression
 on:
   push:
-    branches: [feature/talos-core-platform, feature/talos-staff-handoffs, feature/talos-publish-playbooks, staging/talos-platform]
+    branches: [main, feature/talos-core-platform, feature/talos-staff-handoffs, feature/talos-publish-playbooks, staging/talos-platform]
   pull_request:
-    paths: ['api/**','lib/**','public/**','supabase/**','test/**','.github/workflows/core-regression.yml']
+    paths: ['admin/**','api/**','lib/**','public/**','supabase/**','test/**','.github/workflows/core-regression.yml']
 permissions:
   contents: read
 jobs:
@@ -25,7 +25,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
+      - run: node admin/build.mjs && git diff --exit-code -- public/admin lib/talos
       - run: node --test test/*.test.mjs tools/*.test.mjs
       - run: psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
       - name: Apply repository migrations to the disposable database

@@ -14,9 +14,9 @@ let generation = 0;
 let signInAttempt = 0;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 const currentRole = () => demo ? 'admin' : session?.role;
-const routes = ['overview', ...Object.keys(modules).filter(s => !['settings','notifications','emergency'].includes(s)),
+const routes = ['overview','aircraft','rollout', ...Object.keys(modules).filter(s => !['settings','notifications','emergency'].includes(s)),
   'analytics','security','settings','notifications','emergency'];
-const label = (route:string) => route in modules ? modules[route as Section].label : route[0].toUpperCase()+route.slice(1);
+const label = (route:string) => route==='aircraft' ? 'Drone catalog' : route==='rollout' ? 'Launch readiness' : route in modules ? modules[route as Section].label : route[0].toUpperCase()+route.slice(1);
 function node<K extends keyof HTMLElementTagNameMap>(tag:K, text = '', className = '') {
   const element = document.createElement(tag);
   element.textContent = text;
@@ -85,12 +85,12 @@ function input(labelText:string, type = 'text') {
 }
 function privateIndexPanel() {
   const panel = node('details');
-  panel.append(node('summary','Private document index'));
+  panel.append(node('summary','Manage manuals · upload, sync and search'));
   panel.addEventListener('toggle', () => {
     if (!panel.open || panel.querySelector('iframe')) return;
     const frame = node('iframe','','knowledge-frame');
-    frame.title = 'Private document inventory and retrieval';
-    frame.src = './private-knowledge.html';
+    frame.title = 'Manual uploads, sync and private retrieval';
+    frame.src = './documents.html';
     panel.append(frame);
   });
   return panel;
@@ -384,43 +384,121 @@ async function customerHandoffs(active:()=>boolean) {
   content.append(panel);
   await more();
 }
+async function aircraftPage(active:()=>boolean) {
+  content.append(node('p','Review source-backed drone listings. Approval makes a drone available to the live chatbot on its next request. Only administrators can edit or approve listings.'));
+  if(demo) {content.append(node('p','Sign in to load the real aircraft catalog.'));return;}
+  const list=node('div'); let after:string|undefined;
+  const next=button('Load more drones',more);next.hidden=true;content.append(list,next);
+  async function more() {
+    const rows=await api('aircraft',{after});if(!active())return;
+    if(!after&&!rows.length) list.append(node('p','No aircraft records available.'));
+    for(const row of rows) {
+      const item=node('details');item.append(node('summary',row.name+' · '+(row.approved?'Approved for chat':'Pending review')));
+      if(/^https:\/\/talosdrones\.com\/products\/[^/?#\s]+$/.test(row.url)) {
+        const source=node('a','Open original product listing');source.href=row.url;source.target='_blank';source.rel='noopener noreferrer';item.append(source);
+      }
+      const specs=node('dl');
+      for(const spec of row.specifications){specs.append(node('dt',String(spec.attribute).replaceAll('_',' ')),node('dd',String(spec.value)+' '+(spec.unit??'')));}
+      item.append(specs);
+      if(!row.specifications.length)item.append(node('p','No specifications from this listing have been recorded.'));
+      if(currentRole()==='admin') {
+        const form=node('form');const name=input('Drone name');name.control.value=row.name;name.control.maxLength=180;
+        const approved=input('Make this aircraft available to the chatbot','checkbox');approved.control.required=false;approved.control.checked=row.approved;
+        const reviewed=input('I checked this name and all displayed specifications against the linked source.','checkbox');reviewed.control.required=false;
+        form.append(name.wrapper,approved.wrapper,reviewed.wrapper);
+        formHandler(form,async()=>{
+          await api('save_aircraft',{id:row.id,version:row.version,name:name.control.value,approved:approved.control.checked,reviewed:reviewed.control.checked});
+          if(active())await draw();
+        }).textContent='Save drone review';item.append(form);
+      }
+      list.append(item);
+    }
+    after=rows.at(-1)?.id;next.hidden=rows.length<25;
+  }
+  await more();
+}
+async function rolloutPage(active:()=>boolean) {
+  if(demo){content.append(node('p','Sign in as an administrator to check the live database.'));return;}
+  const status=await api('release_status');if(!active())return;
+  const table=node('table');
+  const checks=[
+    ['Staff access',status.activeStaff+' active staff. Complete a signed-in queue test.'],
+    ['Drone catalog',status.aircraft.approved+' approved of '+status.aircraft.total+'. Review the first two drone listings.'],
+    ['Support coverage',status.publishedPlaybooks+' published procedures; '+status.supportDrafts+' saved drafts. Review sources and publish before customer testing.'],
+    ['Customer handoffs',status.queuedHandoffs+' queued requests. Open CRM to review and close a test request.'],
+    ['Manuals','Open Knowledge Base → Manage manuals. Upload, sync, then verify a known passage. Owner sign-in is required.'],
+    ['ROI calculator','Code and regression cases exist. Talos must sign off on assumptions and inferred payback adjustment.'],
+    ['Shopify embed','Embed code is ready below. Installation and real-store mobile/CSP testing are still required.'],
+    ['Customer orders','Live lookup is unavailable. Customer authorization and order ownership mapping must be implemented.'],
+    ['Zoho delivery','Queue and worker exist. Credentials, field mapping and an authorized end-to-end delivery test are still required.'],
+    ['Paid AI',status.paidCallsAuthorized?'Deployment permits paid calls; model setup and budget checks still need verification.':'Paid calls are disabled. Deterministic chatbot flows remain available.'],
+    ['Release operations','Assign support ownership, retention policy, attachment scanning, alerts and a rollback owner before public launch.']
+  ];
+  for(const [name,detail] of checks) {const row=node('tr');row.append(node('th',name),node('td',detail));table.append(row);}
+  content.append(table,node('h2','Shopify embed'));
+  const code=node('textarea');code.readOnly=true;code.rows=5;
+  code.value='<iframe title="Ask Talos" src="'+location.origin+'/assistant.html" style="width:100%;height:760px;max-height:85dvh;border:0" loading="lazy" referrerpolicy="no-referrer"></iframe>';
+  content.append(code,node('p','Add this to a Shopify theme custom Liquid section, then test the real store. This does not enable order lookup.'));
+}
+async function supportDrafts(active:()=>boolean) {
+  content.append(node('h2','Support drafts'),node('p','Save an unfinished procedure for staff review. Drafts never reach the chatbot. Publishing requires an administrator, a public source and reviewed page ranges.'));
+  const list=node('div');let after:string|undefined;
+  const next=button('Load more drafts',more);next.hidden=true;
+  function editor(row?:{id:string;version:number;body:PublicBook}) {
+    return playbookForm(active,undefined,row??{id:crypto.randomUUID(),version:0,body:{title:'',model:'',firmware:'',error:'',url:'',steps:[]}});
+  }
+  const add=node('details');add.append(node('summary','Start support draft'),editor());content.append(add,list,next);
+  async function more() {
+    const rows=await api('playbook_drafts',{after});if(!active())return;
+    for(const row of rows){const item=node('details');item.append(node('summary',String(row.body.title||'Untitled draft')+' · v'+row.version),editor(row));
+      if(currentRole()==='admin')item.append(button('Review in publication form',()=>{
+        const review=node('details');review.open=true;review.append(node('summary','Review every field before publishing'),playbookForm(active,{id:crypto.randomUUID(),revision:0,enabled:false,body:row.body}));item.append(review);
+      }));list.append(item);}
+    after=rows.at(-1)?.id;next.hidden=rows.length<25;
+  }
+  await more();
+}
 type PublicStep = {text:string; firstPage:number; lastPage:number};
 type PublicBook = {model:string; firmware:string; error:string; title:string; url:string; aliases?:string[]; steps:PublicStep[]};
 type Publication = {id:string; revision:number; enabled:boolean; body:PublicBook};
 
-function playbookForm(active:()=>boolean,row?:Publication) {
+function playbookForm(active:()=>boolean,row?:Publication,draft?:{id:string;version:number;body:PublicBook}) {
+  const bodyValue=row?.body??draft?.body;
+  const draftMode=!!draft || currentRole()!=='admin';
   const form=node('form');
   const fields={} as Record<'model'|'firmware'|'error'|'title'|'url',HTMLInputElement>;
   for (const [key,title] of Object.entries({model:'Aircraft model',firmware:'Firmware version or all',error:'Warning text',title:'Public source title',url:'Public citation URL'})) {
     const field=input(title,key==='url'?'url':'text'); const name=key as keyof typeof fields;
-    fields[name]=field.control; field.control.value=row?.body[name]??'';form.append(field.wrapper);
+    fields[name]=field.control; field.control.value=bodyValue?.[name]??'';field.control.required=!draftMode||name==='title';form.append(field.wrapper);
   }
   const aliasesLabel=node('label','Reviewed alternate warnings or error codes (one per line, optional)');
-  const aliases=node('textarea');aliases.value=row?.body.aliases?.join('\n')??'';aliasesLabel.append(aliases);form.append(aliasesLabel);
+  const aliases=node('textarea');aliases.value=bodyValue?.aliases?.join('\n')??'';aliasesLabel.append(aliases);form.append(aliasesLabel);
   const list=node('div');
   const steps=new Map<HTMLElement,{text:HTMLTextAreaElement; first:HTMLInputElement; last:HTMLInputElement}>();
   function addStep(step?:PublicStep) {
     if (steps.size>=12) return;
     const group=node('fieldset');
     const label=node('label','Customer-facing step'); const text=node('textarea');
-    text.required=true; text.maxLength=800; text.value=step?.text??''; label.append(text);
+    text.required=!draftMode; text.maxLength=800; text.value=step?.text??''; label.append(text);
     const first=input('First source page','number'),last=input('Last source page','number');
-    for(const page of [first.control,last.control]) {page.min='1';page.max='99999';page.step='1';}
+    for(const page of [first.control,last.control]) {page.required=!draftMode;page.min='1';page.max='99999';page.step='1';}
     first.control.value=step?String(step.firstPage):'';last.control.value=step?String(step.lastPage):'';
     group.append(label,first.wrapper,last.wrapper,button('Remove step',()=>{steps.delete(group);group.remove();}));
     list.append(group);steps.set(group,{text,first:first.control,last:last.control});
   }
-  if (row) for(const step of row.body.steps) addStep(step);else addStep();
+  if (Array.isArray(bodyValue?.steps) && bodyValue.steps.length) for(const step of bodyValue.steps) addStep(step);else addStep();
   const reviewed=input('I reviewed the wording, public citation and page range for every step.','checkbox');
-  form.append(list,button('Add step',()=>addStep()),reviewed.wrapper);
+  form.append(list,button('Add step',()=>addStep()));
+  if(!draftMode)form.append(reviewed.wrapper);
   formHandler(form,async()=>{
     if(!steps.size) throw new Error('At least one reviewed step is required.');
     const body={...Object.fromEntries(Object.entries(fields).map(([k,v])=>[k,v.value.trim()])),
       aliases:aliases.value.split('\n').map(s=>s.trim()).filter(Boolean),
       steps:Array.from(steps.values(),s=>({text:s.text.value.trim(),firstPage:s.first.valueAsNumber,lastPage:s.last.valueAsNumber}))};
-    await api('publish_playbook',{id:row?.id??crypto.randomUUID(),revision:row?.revision??0,body,reviewed:reviewed.control.checked});
+    if(draftMode) await api('save_playbook_draft',{id:draft?.id??crypto.randomUUID(),version:draft?.version??0,body});
+    else await api('publish_playbook',{id:row?.id??crypto.randomUUID(),revision:row?.revision??0,body,reviewed:reviewed.control.checked});
     if(active()) await draw();
-  }).textContent=row?'Publish revision':'Publish playbook';
+  }).textContent=draftMode?'Save staff-only draft':row?.revision?'Publish revision':'Publish playbook';
   return form;
 }
 
@@ -461,6 +539,8 @@ async function sectionPage(section:Section,active:()=>boolean) {
   content.append(node('p',spec.description));
   if (section==='knowledge' && !demo) {
     content.append(privateIndexPanel());
+    await supportDrafts(active);
+    if (!active()) return;
     await publications(active);
     if (!active()) return;
   }
@@ -525,7 +605,8 @@ async function draw() {
     }));
   }
   for (const route of routes) {
-    if (route==='security'&&role!=='admin') continue;
+    if (['security','rollout'].includes(route)&&role!=='admin') continue;
+    if (route==='aircraft'&&!['admin','sales'].includes(role)) continue;
     if (route in modules && !(modules[route as Section].read as readonly Role[]).includes(role)) continue;
     const item = button(label(route),async ()=>{ view=route; await draw(); });
     if (route===view) item.setAttribute('aria-current','page');
@@ -541,7 +622,9 @@ async function draw() {
       ? [{section:'conversations',status:'needs review',total:1},{section:'knowledge',status:'pending',total:1},{section:'crm',status:'qualified',total:1},{section:'notifications',status:'open',total:1}]
       : await api('metrics');
     if (active()) cards(rows);
-  } else if (view==='security') await security(active);
+  } else if (view==='aircraft') await aircraftPage(active);
+  else if (view==='rollout') await rolloutPage(active);
+  else if (view==='security') await security(active);
   else await sectionPage(view as Section,active);
 }
 void draw().catch(showError);

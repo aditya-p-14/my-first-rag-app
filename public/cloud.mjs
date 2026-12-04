@@ -29,7 +29,7 @@ export async function cloudIndex({docs,search,prepare}){
   client.auth.onAuthStateChange((_event,session)=>{signedIn=!!session;controls()})
   button('login').onclick=async()=>{
     const {error}=await client.auth.signInWithOtp({email:button('email').value.trim(),options:{
-      emailRedirectTo:location.origin,shouldCreateUser:true}})
+      emailRedirectTo:location.origin+location.pathname,shouldCreateUser:false}})
     report(error?error.message:'Check your email for the sign-in link.')
   }
   button('logout').onclick=async()=>{await client.auth.signOut();report('Signed out.')}

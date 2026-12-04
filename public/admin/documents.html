@@ -1,0 +1,11 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Talos Management · Manuals</title><link rel="stylesheet" href="./console.css"><link rel="stylesheet" href="./documents.css"></head><body><main><h1>Manuals</h1><p>Upload and review extracts here, then sync them to the private database. Sign in below as the corpus owner. Private manuals are never automatically published to customers.</p><details><summary>Cloud document inventory</summary><iframe title="Private document inventory" src="./private-knowledge.html" class="knowledge-frame"></iframe></details>
+<section><label for="docs">Add support documents</label><input id="docs" type="file" accept=".pdf,.txt,.md" multiple> <label for="folder" style="margin-top:12px">Or rebuild from a folder</label><input id="folder" type="file" webkitdirectory multiple><small>PDF, TXT or Markdown. Documents are indexed on this device and restored when you reopen this site.</small><output id="status" aria-live="polite">Loading your saved index…</output><details id="report" hidden><summary>Import details</summary><ul id="entries"></ul></details></section>
+<section id="cloud" hidden><label for="email">Corpus owner sign-in</label><input id="email" type="email" placeholder="Email"><button id="login">Email sign-in link</button><button hidden id="sync">Sync saved passages</button><button hidden id="compare">Compare 20 searches</button><button hidden id="logout">Sign out</button><output aria-live="polite"></output></section>
+<section id="ai-test" hidden>
+<h2>Test AI retrieval</h2>
+<form id="ai-query"><label for="ai-question">Question to look up in your private manuals</label>
+<input id="ai-question" type="search" maxlength="1000" required>
+<button>Find evidence</button></form><div id="evidence" aria-live="polite"></div>
+</section>
+<form id="form"><label for="q">Search local or synced manuals</label><input type="search" required id="q" placeholder="Try “T40 pump error”"><button>Find passages</button></form><div id="results" aria-live="polite"></div></main>
+<script type="module" src="./document-import.mjs"></script></body></html>
