@@ -1,7 +1,7 @@
 name: Talos core regression
 on:
   push:
-    branches: [feature/talos-core-platform, feature/talos-staff-handoffs, staging/talos-platform]
+    branches: [feature/talos-core-platform, feature/talos-staff-handoffs, feature/talos-publish-playbooks, staging/talos-platform]
   pull_request:
     paths: ['api/**','lib/**','public/**','supabase/**','test/**','.github/workflows/core-regression.yml']
 permissions:

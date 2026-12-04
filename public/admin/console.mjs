@@ -481,9 +481,148 @@ async function customerHandoffs(active) {
     content.append(panel);
     await more();
 }
+function playbookForm(active, row) {
+    const form = node('form');
+    const fields = {};
+    for (const [key, title] of Object.entries({
+        model: 'Aircraft model',
+        firmware: 'Firmware version or all',
+        error: 'Warning text',
+        title: 'Public source title',
+        url: 'Public citation URL'
+    })){
+        const field = input(title, key === 'url' ? 'url' : 'text');
+        const name = key;
+        fields[name] = field.control;
+        field.control.value = row?.body[name] ?? '';
+        form.append(field.wrapper);
+    }
+    const aliasesLabel = node('label', 'Reviewed alternate warnings or error codes (one per line, optional)');
+    const aliases = node('textarea');
+    aliases.value = row?.body.aliases?.join('\n') ?? '';
+    aliasesLabel.append(aliases);
+    form.append(aliasesLabel);
+    const list = node('div');
+    const steps = new Map();
+    function addStep(step) {
+        if (steps.size >= 12) return;
+        const group = node('fieldset');
+        const label = node('label', 'Customer-facing step');
+        const text = node('textarea');
+        text.required = true;
+        text.maxLength = 800;
+        text.value = step?.text ?? '';
+        label.append(text);
+        const first = input('First source page', 'number'), last = input('Last source page', 'number');
+        for (const page of [
+            first.control,
+            last.control
+        ]){
+            page.min = '1';
+            page.max = '99999';
+            page.step = '1';
+        }
+        first.control.value = step ? String(step.firstPage) : '';
+        last.control.value = step ? String(step.lastPage) : '';
+        group.append(label, first.wrapper, last.wrapper, button('Remove step', ()=>{
+            steps.delete(group);
+            group.remove();
+        }));
+        list.append(group);
+        steps.set(group, {
+            text,
+            first: first.control,
+            last: last.control
+        });
+    }
+    if (row) for (const step of row.body.steps)addStep(step);
+    else addStep();
+    const reviewed = input('I reviewed the wording, public citation and page range for every step.', 'checkbox');
+    form.append(list, button('Add step', ()=>addStep()), reviewed.wrapper);
+    formHandler(form, async ()=>{
+        if (!steps.size) throw new Error('At least one reviewed step is required.');
+        const body = {
+            ...Object.fromEntries(Object.entries(fields).map(([k, v])=>[
+                    k,
+                    v.value.trim()
+                ])),
+            aliases: aliases.value.split('\n').map((s)=>s.trim()).filter(Boolean),
+            steps: Array.from(steps.values(), (s)=>({
+                    text: s.text.value.trim(),
+                    firstPage: s.first.valueAsNumber,
+                    lastPage: s.last.valueAsNumber
+                }))
+        };
+        await api('publish_playbook', {
+            id: row?.id ?? crypto.randomUUID(),
+            revision: row?.revision ?? 0,
+            body,
+            reviewed: reviewed.control.checked
+        });
+        if (active()) await draw();
+    }).textContent = row ? 'Publish revision' : 'Publish playbook';
+    return form;
+}
+async function publications(active) {
+    content.append(node('h2', 'Customer playbooks'));
+    if (currentRole() === 'admin') {
+        const add = node('details');
+        add.append(node('summary', 'Publish a playbook'), playbookForm(active));
+        content.append(add);
+    }
+    const list = node('div');
+    let after;
+    async function more() {
+        const rows = await api('playbooks', {
+            after
+        });
+        if (!active()) return;
+        if (!after && !rows.length) list.append(node('p', 'No customer playbooks yet.'));
+        for (const row of rows){
+            const item = node('details');
+            item.append(node('summary', row.body.model + ' · ' + row.body.error + ' · v' + row.revision + ' · ' + (row.enabled ? 'published' : 'revoked')), node('pre', JSON.stringify(row.body, null, 2)));
+            if (currentRole() === 'admin') {
+                const edit = node('details');
+                edit.append(node('summary', 'Review and publish a revision'), playbookForm(active, row));
+                item.append(edit);
+                if (row.enabled) item.append(button('Revoke publication', async ()=>{
+                    await api('revoke_playbook', {
+                        id: row.id,
+                        revision: row.revision
+                    });
+                    if (active()) await draw();
+                }));
+            }
+            const history = node('div');
+            let before;
+            const loadHistory = button('Load revision history', async ()=>{
+                const revisions = await api('playbook_history', {
+                    id: row.id,
+                    before
+                });
+                if (!active()) return;
+                for (const v of revisions)history.append(node('pre', JSON.stringify(v, null, 2)));
+                before = revisions.at(-1)?.revision;
+                loadHistory.hidden = revisions.length < 25;
+            });
+            item.append(loadHistory, history);
+            list.append(item);
+        }
+        after = rows.at(-1)?.id;
+        next.hidden = rows.length < 25;
+    }
+    const next = button('Load more playbooks', more);
+    next.hidden = true;
+    content.append(list, next);
+    await more();
+}
 async function sectionPage(section, active) {
     const spec = modules[section];
     content.append(node('p', spec.description));
+    if (section === 'knowledge' && !demo) {
+        await publications(active);
+        if (!active()) return;
+    }
     if (section === 'crm' && !demo) {
         await customerHandoffs(active);
         if (!active()) return;

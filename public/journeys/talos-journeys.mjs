@@ -3,6 +3,7 @@ import {classify} from './chat-core.mjs'
 import {matchingPlaybooks,validAliases} from './reviewed-lookup.mjs'
 import {runTool} from './talos-tools.mjs'
 import {collectSalesNumbers,shortlist} from './talos-shortlist.mjs'
+import {tankChoice} from '../talos-parts.mjs'
 import {destinations} from '../talos-catalog.mjs'
 
 const fields = [
@@ -17,7 +18,8 @@ function intentFor(text,state){
   if(unsafe.test(text)) return 'support'
   if(/\b(human|technician|escalate|técnico)\b/i.test(text)) return 'escalation'
   if(/\b(my order|order status|track.*order|pedido)\b/i.test(text)) return 'order'
-  if(/\b(spare|replacement|part number|compatible|accessor\w*|repuesto)\b/i.test(text)) return 'parts'
+  if(/\b(?:error|fault|warning|disconnected)\b/i.test(text))return 'support'
+  if(/\b(?:spare|replacement|part number|sku|compatible|accessor\w*|repuesto|ypc\.[a-z0-9]+\.[a-z0-9]+|spray tank filter|t[ -]?60x spray tank|orchard mist (?:sprinkler )?kit)\b/i.test(text) || /\b(?:50|60)\s*(?:l|liters?|litres?)\s+(?:spray )?tank\b/i.test(text)) return 'parts'
   if(/\b(navigate|website|financing|contact page|where.*find)\b/i.test(text)) return 'navigation'
   if(/\b(?:my |our )?(?:agras )?t[ -]?\d{2,3}[px]?\s+(?:says|reports|shows|won.t|can.t)|\b(?:abnormality|unable to unlock|keeps disconnecting|link unstable)\b/i.test(text))return 'support'
   const base=classify(text)
@@ -115,11 +117,25 @@ export async function journey(input,previous={},ctx={}){
     }
     if(!next||/quote|financ/i.test(text)) c.push({type:'form',kind:'lead'},link('quote','Request a package quote'))
   }else if(intent==='parts'){
-    const matches=await tool('compatibility',{model:state.model||''})
-    const relevant=/mist|orchard|accessor/i.test(text)
-    say(matches.length&&relevant?state.model+' accessory listed by Talos: '+matches.join(', '):'Share the aircraft model and exact part number for a fit check. Talos parts support can confirm a match.','Comparte el modelo y el número de pieza para confirmar la compatibilidad.')
-    if(matches.length&&relevant) cite(state.model,'Talos product specifications')
-    c.push(link('parts','Browse replacement parts'),link('support','Confirm a part number'))
+    const aircraft=state.model||''
+    const sizeOnly=/^\s*(50|60)\s*(?:l|liters?|litres?|litros?)\s*[.!]?\s*$/i.exec(text)
+    const query=priorIntent==='parts' && state.tankChoiceModel===aircraft && sizeOnly ? sizeOnly[1]+'l spray tank' : text
+    const [match]=await tool('compatibility',{model:aircraft,query})
+    state.tankChoiceModel=null
+    if(match){
+      const sku=match.sku?' ('+match.sku+')':''
+      say('Talos lists the '+match.name+sku+' for the '+match.model+'.','Talos incluye el '+match.es+sku+' para el '+match.model+'.')
+      cite(match.key,match.model+' · '+match.name)
+      c.push(link(match.key,input.locale==='es'?'Ver ficha de Talos':'View Talos listing'))
+    }else{
+      if(tankChoice(aircraft,text)){
+        state.tankChoiceModel=aircraft
+        say('Which T60X spray tank do you need, 50 L or 60 L?', '¿Qué tanque de pulverización T60X necesitas, el de 50 L o el de 60 L?')
+      }else{
+        say('I could not confirm that fit. What is the aircraft model and the full part number or exact component name?', 'No pude confirmar esa compatibilidad. ¿Cuál es el modelo y el número completo o nombre exacto del repuesto?')
+      }
+      c.push(link('parts','Browse replacement parts'),link('support','Confirm a part number'))
+    }
   }else if(intent==='order'){
     say(ctx.user?'Your identity is verified. Order lookup requires a connected Shopify customer account.':'Order details require a verified customer account. Talos can help with the order through its contact page.','Consulta tu pedido con Talos mediante la página de contacto.')
     c.push(link('quote','Contact Talos about an order'))

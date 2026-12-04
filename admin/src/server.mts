@@ -1,3 +1,4 @@
+import { readBooks } from '../../public/journeys/talos-journeys.mjs';
 import { isSection, roles, validate } from './modules.mjs';
 
 export class RequestError extends Error {
@@ -51,7 +52,7 @@ export function createBackend(env:Env, request = fetch) {
       if (claims.sub !== user.id || claims.role !== 'authenticated' || claims.aal !== 'aal2') throw new RequestError(403,'Staff MFA required');
       return user.id as string;
     },
-    operation(actor:string, op:string, args:object) { return rpc(['handoffs','handoff_status','handoff_attachment'].includes(op) ? 'talos_staff_handoffs' : 'talos_staff_operation',{actor,op,args}); },
+    operation(actor:string, op:string, args:object) { if (['playbooks','playbook_history','publish_playbook','revoke_playbook'].includes(op)) return rpc('talos_staff_playbooks',{actor,op,args}); return rpc(['handoffs','handoff_status','handoff_attachment'].includes(op) ? 'talos_staff_handoffs' : 'talos_staff_operation',{actor,op,args}); },
     async previewAllowed() { return (await rpc('talos_preview_allowed',{})) === true; }
   };
 }
@@ -75,6 +76,24 @@ export function createHandler(env:Env, backend = createBackend(env)) {
       }
       const actor = await backend.identify(req.headers.authorization);
       if (input.op === 'bootstrap' || input.op === 'security' || input.op === 'metrics') return res.status(200).json(await backend.operation(actor,input.op,{}));
+      if (input.op === 'playbooks') {
+        if (input.after != null && !uuid(input.after)) throw new RequestError(400,'Invalid cursor');
+        return res.status(200).json(await backend.operation(actor,input.op,{after:input.after??null}));
+      }
+      if (input.op === 'playbook_history' || input.op === 'publish_playbook' || input.op === 'revoke_playbook') {
+        if (!uuid(input.id)) throw new RequestError(400,'Invalid playbook ID');
+        if (input.op === 'playbook_history') {
+          if (input.before != null && (!Number.isSafeInteger(input.before) || Number(input.before)<1)) throw new RequestError(400,'Invalid revision cursor');
+          return res.status(200).json(await backend.operation(actor,input.op,{id:input.id,before:input.before??null}));
+        }
+        if (!Number.isSafeInteger(input.revision) || Number(input.revision)<0) throw new RequestError(400,'Invalid revision');
+        if (input.op === 'publish_playbook' && (input.reviewed!==true || !input.body || typeof input.body!=='object')) throw new RequestError(400,'Review the public material before publishing');
+        if (input.op==='publish_playbook') {
+          try { readBooks(JSON.stringify([{...object(input.body),id:'reviewed-publication'}])); }
+          catch { throw new RequestError(400,'Invalid public citation, page range or reviewed step'); }
+        }
+        return res.status(200).json(await backend.operation(actor,input.op,{id:input.id,revision:input.revision,...(input.op==='publish_playbook'?{body:input.body,reviewed:true}:{})}));
+      }
       const handoffId = (value:unknown) => typeof value === 'string' && /^[1-9][0-9]{0,17}$/.test(value);
       if (input.op === 'handoffs') {
         if (input.before != null && !handoffId(input.before)) throw new RequestError(400,'Invalid page cursor');
