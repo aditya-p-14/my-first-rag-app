@@ -15,7 +15,11 @@ const object = (value:unknown): Record<string,unknown> => {
 function config(env:Env) {
   const url = env.TALOS_SUPABASE_URL;
   const key = env.TALOS_SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || url === 'https://tmbulcgnmktskzycqfyl.supabase.co' || !key || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) throw new RequestError(503,'Staff backend unavailable');
+  if (!url || !key || !/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)) throw new RequestError(503,'Staff backend unavailable');
+  if (url === 'https://tmbulcgnmktskzycqfyl.supabase.co' &&
+      (env.VERCEL_ENV !== 'preview' || env.TALOS_ALLOW_CB_ADMIN_PREVIEW !== 'true')) {
+    throw new RequestError(503,'Talos CB staff access must be enabled for this preview');
+  }
   return {url,key};
 }
 export function createBackend(env:Env, request = fetch) {

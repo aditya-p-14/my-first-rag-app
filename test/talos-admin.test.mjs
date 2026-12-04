@@ -42,6 +42,21 @@ test('staff auth checks the bearer upstream before trusting AAL and identity',as
   const live = createBackend({...env,TALOS_SUPABASE_URL:'https://tmbulcgnmktskzycqfyl.supabase.co'},async ()=>assert.fail('contacted live Supabase'));
   await assert.rejects(live.previewAllowed(),{status:503});
 });
+test('Talos CB staff access requires preview and explicit opt-in',async ()=>{
+  const cb = {...env,TALOS_SUPABASE_URL:'https://tmbulcgnmktskzycqfyl.supabase.co',
+    TALOS_ALLOW_CB_ADMIN_PREVIEW:'true',TALOS_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture'};
+  for (const [overrides,expected] of [
+    [{VERCEL_ENV:'preview'},200],
+    [{VERCEL_ENV:'preview',TALOS_ALLOW_CB_ADMIN_PREVIEW:'false'},503],
+    [{VERCEL_ENV:'development'},503],
+    [{VERCEL_ENV:'production'},404]
+  ]) {
+    const res=response();
+    await createHandler({...cb,...overrides})(post({op:'auth-config'}),res);
+    assert.equal(res.code,expected);
+    if (expected===200) assert.deepEqual(res.value,{url:cb.TALOS_SUPABASE_URL,key:cb.TALOS_SUPABASE_PUBLISHABLE_KEY});
+  }
+});
 test('auth config refuses to expose backend secrets',async ()=>{
   const result = response();
   await createHandler({...env,TALOS_SUPABASE_PUBLISHABLE_KEY:env.TALOS_SUPABASE_SERVICE_ROLE_KEY},{})(post({op:'auth-config'}),result);
