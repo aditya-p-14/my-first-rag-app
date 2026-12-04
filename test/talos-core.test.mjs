@@ -143,3 +143,26 @@ test('controller-reported symptoms route to support and repeated attempts do not
   r=await journey(turn('I already did that'),r.state,ctx);assert.equal(r.state.escalation,'offered')
   assert.equal(r.state.reportedChecks.length,1)
 })
+
+test('customer chat cites the reviewed page range for each displayed step',async()=>{
+  const fixture={id:'usb-fixture',model:'T55',firmware:'1.2',error:'internal USB link error',
+    source:'support',title:'Synthetic review fixture',steps:[
+      {text:'Record the example label.',firstPage:1,lastPage:2},
+      {text:'Record the example timestamp.',firstPage:3}
+    ]}
+  const h=harness()
+  h.deps.env.TALOS_APPROVED_PLAYBOOKS=JSON.stringify([fixture])
+  let response=await h.send(turn('T55 internal USB link error firmware 1.2'))
+  assert.equal(response.code,200)
+  assert.equal(response.value.components[0].items[0],fixture.steps[0].text)
+  assert.equal(response.value.citations[0].label,'Synthetic review fixture, pp. 1–2')
+  const key=response.value.components[0].key
+  response=await h.send(turn('Already tried that'))
+  assert.match(response.value.content,/already tried/)
+  response=await h.send(turn('Still happening',{outcome:'persists',diagnosticKey:key}))
+  assert.equal(response.value.components[0].items[0],fixture.steps[1].text)
+  assert.equal(response.value.citations[0].label,'Synthetic review fixture, p. 3')
+  for(const pages of [{firstPage:0},{firstPage:4,lastPage:2},{firstPage:1.5},{firstPage:'1'}]){
+    assert.throws(()=>readBooks(JSON.stringify([{...fixture,steps:[{text:'Example',...pages}]}])))
+  }
+})
