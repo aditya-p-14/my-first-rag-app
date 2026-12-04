@@ -2,6 +2,7 @@
 export const destinations = Object.freeze({
   T50:'https://talosdrones.com/products/dji-agras-t50-sprayer-drone',
   T100:'https://talosdrones.com/products/dji-agras-t100',
+  drones:'https://talosdrones.com/collections/drones',
   parts:'https://talosdrones.com/collections/parts',
   quote:'https://talosdrones.com/pages/contact',
   support:'https://talosdrones.com/pages/technical-support',
