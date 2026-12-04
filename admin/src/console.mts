@@ -14,9 +14,9 @@ let generation = 0;
 let signInAttempt = 0;
 let expiry: ReturnType<typeof setTimeout> | undefined;
 const currentRole = () => demo ? 'admin' : session?.role;
-const routes = ['overview','aircraft','rollout', ...Object.keys(modules).filter(s => !['settings','notifications','emergency'].includes(s)),
+const routes = ['overview','runtime','activity','aircraft','rollout', ...Object.keys(modules).filter(s => !['settings','notifications','emergency'].includes(s)),
   'analytics','security','settings','notifications','emergency'];
-const label = (route:string) => route==='aircraft' ? 'Drone catalog' : route==='rollout' ? 'Launch readiness' : route in modules ? modules[route as Section].label : route[0].toUpperCase()+route.slice(1);
+const label = (route:string) => route==='runtime'?'Live chatbot controls':route==='activity'?'Chat activity':route==='aircraft' ? 'Drone catalog' : route==='rollout' ? 'Launch readiness' : route in modules ? modules[route as Section].label : route[0].toUpperCase()+route.slice(1);
 function node<K extends keyof HTMLElementTagNameMap>(tag:K, text = '', className = '') {
   const element = document.createElement(tag);
   element.textContent = text;
@@ -384,6 +384,64 @@ async function customerHandoffs(active:()=>boolean) {
   content.append(panel);
   await more();
 }
+const liveControls = {
+  assistant_paused:'Pause new chatbot requests',
+  playbook_lookup:'Use published support procedures',
+  sales_capture:'Accept sales follow-up requests',
+  support_capture:'Accept technician support requests',
+  model_selection:'Allow approved-fact model selection when enabled'
+};
+async function runtimePage(active:()=>boolean) {
+  content.append(node('p','These settings control the live chatbot. Changes apply to new requests; requests already processing can finish. Private manual search remains available.'));
+  if(demo){content.append(node('p','Live settings require an administrator sign-in. Demo mode cannot change them.'));return;}
+  const data=await api('runtime');if(!active())return;
+  const money=(n:number)=>new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:4}).format(n/1000000);
+  content.append(node('p','This month: '+money(data.confirmedMicros)+' confirmed model cost; '+money(data.committedMicros)+' including reservations. These are calculated costs, not a provider invoice.'));
+  if(data.alerts?.length)content.append(node('p','Budget thresholds reached: '+data.alerts.join('%, ')+'%.'));
+  content.append(node('p',data.paidCallsAuthorized&&data.providerConfigured?'Provider configuration and paid authorization are present.':'Paid AI cannot be enabled until provider configuration and paid authorization are present.'));
+  const form=node('form');const cap=input('Monthly model budget (USD)','number');cap.control.min='0';cap.control.max='100';cap.control.step='0.01';cap.control.value=String(data.capMicros/1000000);
+  const model=input('Enable paid model routing','checkbox');model.control.required=false;model.control.checked=data.modelEnabled;
+  model.control.disabled=!data.paidCallsAuthorized||!data.providerConfigured;
+  const controls={} as Record<keyof typeof liveControls,HTMLInputElement>;
+  form.append(cap.wrapper,model.wrapper);
+  for(const [key,title] of Object.entries(liveControls)){
+    const field=input(title,'checkbox');field.control.required=false;
+    field.control.checked=key==='assistant_paused'?data.controls?.[key]===true:data.controls?.[key]!==false;
+    controls[key as keyof typeof liveControls]=field.control;form.append(field.wrapper);
+  }
+  const reason=input('Reason for this change');reason.control.maxLength=400;form.append(reason.wrapper);
+  formHandler(form,async()=>{
+    await api('save_runtime',{version:data.version,capMicros:Math.round(cap.control.valueAsNumber*1000000),modelEnabled:model.control.checked,
+      controls:Object.fromEntries(Object.entries(controls).map(([k,v])=>[k,v.checked])),reason:reason.control.value});if(active()){await draw();message.textContent='Live chatbot settings saved.';}
+  }).textContent='Apply to live chatbot';content.append(form);
+  const history=node('details');history.append(node('summary','Recent settings history'));
+  for(const row of data.history){const item=node('article');item.append(node('p',row.created_at+' · '+row.reason));
+    item.append(button('Restore settings before this change',()=>{
+      cap.control.value=String(row.before_value.capMicros/1000000);
+      model.control.checked=!!row.before_value.modelEnabled&&!model.control.disabled;
+      for(const [k,v] of Object.entries(controls))v.checked=k==='assistant_paused'?row.before_value.controls?.[k]===true:row.before_value.controls?.[k]!==false;
+      reason.control.value='Restore settings from '+row.created_at;
+      message.textContent='Previous settings loaded into the form. Review them and select Apply to live chatbot to save.';
+    }));history.append(item);}
+  content.append(history);
+}
+async function activityPage(active:()=>boolean) {
+  content.append(node('p','Latest 100 chatbot turns. Customer messages may contain personal information. Access is restricted to administrators.'));
+  if(demo){content.append(node('p','Sign in to inspect actual chatbot activity.'));return;}
+  const data=await api('runtime');if(!active())return;
+  if(!data.turns.length)content.append(node('p','No recorded chatbot turns yet.'));
+  const filter=input('Filter recent turns');filter.control.required=false;filter.control.type='search';
+  const list=node('div');content.append(filter.wrapper,list);
+  const render=()=>{
+    list.replaceChildren();
+    for(const turn of data.turns.filter((t:any)=>(String(t.question)+' '+String(t.answer)).toLowerCase().includes(filter.control.value.toLowerCase()))){
+      const item=node('details');item.append(node('summary',turn.created+' · '+(turn.intent??'processing')+(turn.metrics?.gap?' · Support gap':'')),
+        node('p','Customer: '+(turn.question??'')),node('p','Talos: '+(turn.answer??'No completed reply')),
+        node('p','Route: '+(turn.metrics?.route??'pending')+' · '+(turn.metrics?.durationMs??0)+' ms · Feedback: '+(turn.feedback===1?'helpful':turn.feedback===-1?'not helpful':'none')));
+      list.append(item);
+    }
+  };filter.control.addEventListener('input',render);render();
+}
 async function aircraftPage(active:()=>boolean) {
   content.append(node('p','Review source-backed drone listings. Approval makes a drone available to the live chatbot on its next request. Only administrators can edit or approve listings.'));
   if(demo) {content.append(node('p','Sign in to load the real aircraft catalog.'));return;}
@@ -431,6 +489,7 @@ async function rolloutPage(active:()=>boolean) {
     ['Shopify embed','Embed code is ready below. Installation and real-store mobile/CSP testing are still required.'],
     ['Customer orders','Live lookup is unavailable. Customer authorization and order ownership mapping must be implemented.'],
     ['Zoho delivery','Queue and worker exist. Credentials, field mapping and an authorized end-to-end delivery test are still required.'],
+    ['Live behavior','Use Live chatbot controls for tool switches, model budget, pause/resume and settings history. Advanced model prompts remain drafts.'],
     ['Paid AI',status.paidCallsAuthorized?'Deployment permits paid calls; model setup and budget checks still need verification.':'Paid calls are disabled. Deterministic chatbot flows remain available.'],
     ['Release operations','Assign support ownership, retention policy, attachment scanning, alerts and a rollback owner before public launch.']
   ];
@@ -442,25 +501,36 @@ async function rolloutPage(active:()=>boolean) {
 }
 async function supportDrafts(active:()=>boolean) {
   content.append(node('h2','Support drafts'),node('p','Save an unfinished procedure for staff review. Drafts never reach the chatbot. Publishing requires an administrator, a public source and reviewed page ranges.'));
-  const list=node('div');let after:string|undefined;
+  const list=node('div');let after:string|undefined;let archived=false;
+  const archiveToggle=button('Show archived drafts',async()=>{archived=!archived;after=undefined;list.replaceChildren();archiveToggle.textContent=archived?'Show active drafts':'Show archived drafts';await more();});content.append(archiveToggle);
   const next=button('Load more drafts',more);next.hidden=true;
   function editor(row?:{id:string;version:number;body:PublicBook}) {
     return playbookForm(active,undefined,row??{id:crypto.randomUUID(),version:0,body:{title:'',model:'',firmware:'',error:'',url:'',steps:[]}});
   }
   const add=node('details');add.append(node('summary','Start support draft'),editor());content.append(add,list,next);
   async function more() {
-    const rows=await api('playbook_drafts',{after});if(!active())return;
-    for(const row of rows){const item=node('details');item.append(node('summary',String(row.body.title||'Untitled draft')+' · v'+row.version),editor(row));
-      if(currentRole()==='admin')item.append(button('Review in publication form',()=>{
-        const review=node('details');review.open=true;review.append(node('summary','Review every field before publishing'),playbookForm(active,{id:crypto.randomUUID(),revision:0,enabled:false,body:row.body}));item.append(review);
-      }));list.append(item);}
+    const rows=await api('playbook_drafts',{after,archived});if(!active())return;
+    if(!after&&!rows.length)list.append(node('p',archived?'No archived drafts.':'No active drafts.'));
+    for(const row of rows){
+      const item=node('details');
+      const publication=row.published_id?' · Published revision '+row.published_revision+(row.published_enabled?'':' (revoked)'):'';
+      item.append(node('summary',String(row.body.title||'Untitled draft')+' · v'+row.version+publication));
+      if(!row.archived)item.append(editor(row));
+      item.append(button(row.archived?'Restore draft':'Archive draft',async()=>{
+        await api('archive_playbook_draft',{id:row.id,version:row.version,archived:!row.archived});if(active())await draw();
+      }));
+      if(row.published_id)item.append(node('p','Archiving this draft does not revoke its customer-facing procedure. Use Customer playbooks to revoke it.'));
+      if(currentRole()==='admin'&&!row.archived)item.append(button('Review in publication form',()=>{
+        const review=node('details');review.open=true;review.append(node('summary','Review every field before publishing'),playbookForm(active,{id:row.published_id??crypto.randomUUID(),revision:row.published_revision??0,enabled:row.published_enabled??false,body:row.body,draftId:row.id,draftVersion:row.version}));item.append(review);
+      }));list.append(item);
+    }
     after=rows.at(-1)?.id;next.hidden=rows.length<25;
   }
   await more();
 }
 type PublicStep = {text:string; firstPage:number; lastPage:number};
 type PublicBook = {model:string; firmware:string; error:string; title:string; url:string; aliases?:string[]; steps:PublicStep[]};
-type Publication = {id:string; revision:number; enabled:boolean; body:PublicBook};
+type Publication = {id:string; revision:number; enabled:boolean; body:PublicBook; draftId?:string; draftVersion?:number};
 
 function playbookForm(active:()=>boolean,row?:Publication,draft?:{id:string;version:number;body:PublicBook}) {
   const bodyValue=row?.body??draft?.body;
@@ -496,6 +566,7 @@ function playbookForm(active:()=>boolean,row?:Publication,draft?:{id:string;vers
       aliases:aliases.value.split('\n').map(s=>s.trim()).filter(Boolean),
       steps:Array.from(steps.values(),s=>({text:s.text.value.trim(),firstPage:s.first.valueAsNumber,lastPage:s.last.valueAsNumber}))};
     if(draftMode) await api('save_playbook_draft',{id:draft?.id??crypto.randomUUID(),version:draft?.version??0,body});
+    else if(row?.draftId)await api('publish_draft',{id:row.draftId,version:row.draftVersion,revision:row.revision,body,reviewed:reviewed.control.checked});
     else await api('publish_playbook',{id:row?.id??crypto.randomUUID(),revision:row?.revision??0,body,reviewed:reviewed.control.checked});
     if(active()) await draw();
   }).textContent=draftMode?'Save staff-only draft':row?.revision?'Publish revision':'Publish playbook';
@@ -536,6 +607,7 @@ async function publications(active:()=>boolean) {
 }
 async function sectionPage(section:Section,active:()=>boolean) {
   const spec = modules[section];
+  if(!demo && ['tools','costs','emergency'].includes(section)) {await runtimePage(active);return;}
   content.append(node('p',spec.description));
   if (section==='knowledge' && !demo) {
     content.append(privateIndexPanel());
@@ -605,7 +677,7 @@ async function draw() {
     }));
   }
   for (const route of routes) {
-    if (['security','rollout'].includes(route)&&role!=='admin') continue;
+    if (['security','rollout','runtime','activity'].includes(route)&&role!=='admin') continue;
     if (route==='aircraft'&&!['admin','sales'].includes(role)) continue;
     if (route in modules && !(modules[route as Section].read as readonly Role[]).includes(role)) continue;
     const item = button(label(route),async ()=>{ view=route; await draw(); });
@@ -622,7 +694,9 @@ async function draw() {
       ? [{section:'conversations',status:'needs review',total:1},{section:'knowledge',status:'pending',total:1},{section:'crm',status:'qualified',total:1},{section:'notifications',status:'open',total:1}]
       : await api('metrics');
     if (active()) cards(rows);
-  } else if (view==='aircraft') await aircraftPage(active);
+  } else if(view==='runtime') await runtimePage(active);
+  else if(view==='activity') await activityPage(active);
+  else if (view==='aircraft') await aircraftPage(active);
   else if (view==='rollout') await rolloutPage(active);
   else if (view==='security') await security(active);
   else await sectionPage(view as Section,active);

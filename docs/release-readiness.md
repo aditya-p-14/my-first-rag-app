@@ -2,7 +2,15 @@
 
 Updated December 4, 2026. Scope is drones only. Public chatbot and staff Management share Talos CB.
 
-## Implemented in this release
+## Implemented before external API connection
+
+- Live chatbot controls now write the actual runtime configuration with administrator/MFA checks, a reason, concurrent-edit protection and before/after history. Tool switches, monthly model budget and pause/resume affect the deployed chatbot. History can load a prior snapshot for review and explicit reapplication. Arbitrary model prompt/temperature drafts remain inactive.
+- The new-turn gate checks pause under the same database lock as the ledger before accepting a turn. In-flight requests can finish; private manual retrieval and chat-history reads remain available.
+- Chat activity shows the latest 100 actual turns, answers, feedback, support gaps and timing to administrators. Calculated confirmed/reserved model cost is shown beside live controls. Provider invoice matching and external alerts remain pending.
+- Support drafts can be archived/restored without deleting or revoking publications. Publishing a draft records its publication ID and subsequent revisions update that procedure, with independent draft/publication version checks.
+- `node tools/check-alpha.mjs` performs read-only deployment checks without submitting chat or calling an AI provider.
+
+## Earlier release
 
 - Management → Drone catalog reads only aircraft records, displays source-backed specifications, and lets an administrator edit names, approve, or revoke listings. Saving rejects a changed review snapshot and records before/after values with the reviewer. Sales can read. Anonymous and ordinary signed-in clients cannot call the privileged RPC. Source specification editing and new product ingestion are not included.
 - Knowledge Base supports unfinished staff-only playbook drafts, version checks, and an administrator review form before publication. Drafts never enter the public chatbot query. The existing publication validation, source/page requirements, conflict checks, history and revocation remain in force.
@@ -12,7 +20,7 @@ Updated December 4, 2026. Scope is drones only. Public chatbot and staff Managem
 
 ## Verified
 
-79 Node tests and eight disposable PostgreSQL-compatible SQL fixtures passed locally. Tests cover unauthorized callers, sales approval rejection, mandatory review, optimistic concurrency, approval/revocation reaching the customer catalog, audit history and drafts staying private. These tests use synthetic data and no paid AI.
+84 Node tests and ten disposable PostgreSQL-compatible SQL fixtures passed locally. Tests cover unauthorized callers, sales approval rejection, mandatory review, optimistic concurrency, approval/revocation reaching the customer catalog, audit history and drafts staying private. These tests use synthetic data and no paid AI. Isolated browser tests also verified runtime form submission, saving an incomplete draft, archiving it and finding it in the archive. This does not substitute for a signed-in production test.
 
 The prior live chatbot test reached the live queue as request #2. Signed-in staff UI verification remains blocked on the first staff account. The live database had zero active staff and zero published playbooks, with 13 pending drones before this release. No product or safety content was approved on behalf of Talos.
 
@@ -28,12 +36,12 @@ The prior live chatbot test reached the live queue as request #2. Signed-in staf
 | P1 | Shopify installation | Store/theme access, install iframe in a theme, validate mobile layout, framing/CSP and host interaction. Snippet alone is not an installed integration. |
 | P1 | Live order lookup | Implement verified customer identity and order ownership mapping, provider adapter, timeouts and privacy tests. Never look up an arbitrary customer's orders by unverified email. |
 | P1 | Zoho delivery | Configure private credentials and field mapping, run worker, test authorized synthetic lead and support delivery, retries/reconciliation and duplicate prevention. No outbound delivery was run in this release. |
-| P1 | Actual chatbot behavior settings | Model/tool configuration console modules currently store drafts. Wire approved versions into runtime, with audit, rollback and tests. The release screen does not make those drafts active. |
+| P1 | Advanced model configuration | Live tool switches, model enablement and budget are connected. Arbitrary prompt, temperature, model and retrieval-setting drafts still need a designed activation path if these controls are required. |
 | P1 | Optional paid provider | Configure model, rates, secret and independent authorization gate. Verify budget caps, fallbacks and billing reconciliation before enabling paid traffic. Deterministic alpha does not require this. |
 | P1 | Production operations | Assign case owners and response times. Define retention/deletion, scan attachments before opening, set alerts, error monitoring, backups and rollback procedure. Enable leaked-password protection if supported by the current Supabase plan. |
 | P1 | Release acceptance | Run signed-in desktop/mobile tests, private-vs-public isolation checks, real theme embedding, concurrency/load tests and representative retrieval evaluations. Verify CI on main and deployment checks. |
 | P2 | Product data lifecycle | Add safe source-specification editing, re-ingestion invalidation/review, live inventory/pricing freshness and source history. |
-| P2 | Support workflow polish | Draft archive/publish linkage, coverage reporting by model and firmware, translation review and richer staff notifications. |
+| P2 | Support workflow polish | Coverage reporting by model and firmware, translation review and richer staff notifications. |
 
 ## Relevant implementation
 
@@ -45,3 +53,9 @@ The prior live chatbot test reached the live queue as request #2. Signed-in staf
 - `test/staff-release.test.mjs`, `test/staff-release.sql`: new API and database regression coverage.
 
 A deployed screen is not a completed external integration. Remaining approvals and live acceptance must be recorded before calling the app production-ready.
+
+## Additional implementation
+
+- `supabase/migrations/20261204234536_live_runtime_controls.sql`: staff runtime changes, settings history, atomic chat pause gate and linked draft workflow.
+- `test/live-runtime.test.mjs`, `test/live-runtime.sql`, `test/draft-workflow.sql`: permission, pause, stale-write, paid-gate, archive and publication-link regressions.
+- `tools/check-alpha.mjs`: safe deployment preflight.

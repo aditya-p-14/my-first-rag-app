@@ -19,6 +19,6 @@ test('support drafts allow incomplete typed fields without publishing',async()=>
 });
 test('release operations reach the dedicated RPC and only expose paid gate boolean',async()=>{
  let sent;const backend=createBackend(env,async(url,options)=>{sent={url,body:JSON.parse(options.body)};return Response.json([]);});
- for(const op of ['aircraft','save_aircraft','playbook_drafts','save_playbook_draft','release_status']){await backend.operation(id,op,{});assert.match(sent.url,/talos_staff_release$/);assert.equal(sent.body.actor,id);}
+ for(const op of ['aircraft','save_aircraft','playbook_drafts','save_playbook_draft','release_status']){await backend.operation(id,op,{});assert.match(sent.url,op.includes('draft')?/talos_staff_draft_workflow$/:/talos_staff_release$/);assert.equal(sent.body.actor,id);}
  const result=await call({op:'release_status'});assert.equal(result.value.paidCallsAuthorized,false);
 });

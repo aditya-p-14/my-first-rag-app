@@ -90,7 +90,7 @@ export const modules = {
         }
     },
     models: {
-        label: 'Model configuration',
+        label: 'Advanced model drafts',
         description: 'Save versioned drafts. The assistant does not consume these settings in this MVP.',
         read: engineering,
         write: admin,
@@ -136,7 +136,7 @@ export const modules = {
         }
     },
     tools: {
-        label: 'Tool controls',
+        label: 'Live tool controls',
         description: 'Record individual tool policy drafts. External providers and customer tool dispatch are unavailable.',
         read: engineering,
         write: admin,
@@ -147,7 +147,7 @@ export const modules = {
         }
     },
     costs: {
-        label: 'Costs & budgets',
+        label: 'Live costs & budget',
         description: 'Save a monthly plan and forecast usage. Live billing, quota enforcement and spend alerts require provider telemetry and a provider adapter.',
         read: admin,
         write: admin,
@@ -245,7 +245,7 @@ export const modules = {
         }
     },
     emergency: {
-        label: 'Emergency control',
+        label: 'Pause chatbot',
         description: 'Pauses new mock chat requests on previews where the console is enabled. Owner-only manual search stays available.',
         read: admin,
         write: admin,

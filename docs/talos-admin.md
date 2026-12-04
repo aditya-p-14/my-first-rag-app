@@ -2,28 +2,25 @@
 
 The console lives at `/admin/`. Open `/admin/?demo=1` for a read-only workspace with fictional records. The keyword playground uses the same fictional corpus in every environment and makes zero inference calls.
 
-## Architecture and inspected baseline
+## Current alpha
 
-The branch is based on `feature/model-ready-chat` (`73b22e3`), which includes the private retrieval development branch (`4d5f54c`) and the mock chat/calculator. Production's `main` was at `3ff11cd` at inspection. The repository documents a static Vercel deployment sourced from `public/`; the development branches also have Node handlers under the repository-root `api/`. Live Vercel settings were unavailable for inspection. The live Supabase catalog showed two RLS-protected tables, `agras_documents` (155 rows) and `agras_passages` (1,142 rows). Their keys are scoped to the owner. Existing retrieval code, RLS, corpus migrations, and public chat page are untouched.
+The chatbot, staff console and owner-only manual index share Talos CB. The production Vercel integration supplies credentials only to the backend. Staff sign in with email/password and MFA; every privileged operation checks active membership. Private manuals still require the corpus owner and are not automatically published to customers.
 
-Staff use email/password and an enrolled TOTP factor. In-memory access tokens expire in the UI after at most 15 minutes; there is no automatic refresh or browser storage. Supabase verifies the bearer before the API checks the signed MFA claim. Each SQL operation then checks an active staff membership, role, and queue membership. Staff privileges convey no access to the private corpus.
-
-The API uses a server-only credential for two narrowly scoped RPCs. Operational tables live in a separate schema with row-level security and no staff, anon, or service-role grants to the schema. The RPC implementation runs under the migration owner, with fixed search paths and execution granted only to the service role. Keep the credential in Vercel server environment variables. Protect previews with Vercel access controls and use only redacted records. The console does not ingest transcripts, credentials, original files, proprietary passages, or private evidence traces automatically.
-
-| Area | Functional MVP | Integration status |
+| Area | Connected behavior | Remaining limitations |
 |---|---|---|
-| Overview and analytics | Role-scoped counts by module and status | Model metrics, service health, business outcomes and labor savings telemetry unavailable |
-| Conversations | Redacted review entries, queue scoping, search of loaded entries, assignment, flagging and escalation | Live capture and transcript, feedback and execution-trace feeds unavailable |
-| Knowledge and OCR | Classified review queue, reference and revision tracking, approve/request changes/archive; approval of public candidates limited to administrators | Private file uploads, PDF/CSV ingestion, page preview and OCR/index jobs unavailable |
-| Models and tools | Versioned model/prompt drafts, history and rollback; per-tool policy records | Provider routing, publish workflow and runtime tool enforcement unavailable |
-| Costs | Monthly plan, forecast, capacity and projected 50/80/100% thresholds | Usage ledger, actual billing, enforced quotas and spend alerts unavailable |
-| Evaluation/playground | Saved test cases and deterministic keyword comparison on fictional citations | Persisted runs, semantic/hybrid retrieval and model evaluation unavailable |
-| CRM | Role-scoped core handoffs, contact summaries, attachment access, status updates and manual review records | Optional Zoho dispatch worker. Shopify integration unavailable |
-| Security/settings | Staff roles, access deactivation, recent audit activity and operational settings | Staff invitation, MFA provisioning, external security-event feed, retention automation and advanced redaction unavailable |
-| Notifications | In-app queue notifications for flagged, escalated and qualified records, manual alerts and acknowledgement | External delivery and telemetry-driven alerts unavailable |
-| Emergency | Audited, fail-closed pause/resume gate for new mock chat requests on enabled previews | No production assistant/provider is attached to the gate; already-started requests can finish |
+| Live chatbot controls | Actual tool switches, model budget, pause/resume, settings history and restoration | Paid routing requires provider configuration and a separate paid authorization gate |
+| Chat activity | Latest 100 actual questions/replies, feedback, support gaps and timings; administrators only | Longer-term reporting, redaction and retention automation pending |
+| Drone catalog | Source-backed aircraft review, name editing, approval and revocation | New ingestion, source-specification editing and freshness automation pending |
+| Knowledge Base | Integrated manual import/sync/retrieval; staff drafts; reviewed publication; archive/restore and publication linkage | Corpus owner session and reviewed public content required |
+| Advanced model drafts | Saved proposed model/prompt settings | Arbitrary prompts, temperature and model changes are not activated by saving a draft |
+| Costs | Actual calculated confirmed/reserved model spending and runtime cap | Provider invoices, hosting bills and external alerts pending |
+| Evaluation | Saved cases and fictional keyword playground; owner retrieval testing | Persisted real evaluation runs and representative scoring still needed |
+| CRM | Real customer handoff queue, status changes and audited attachment access | Attachment scanning, Shopify orders and configured Zoho delivery pending |
+| Security | Role membership, MFA, first-owner setup and staff access deactivation | Invitations, retention and operational security monitoring pending |
 
-An admin can read all operational queues. Technicians see support, sales staff see sales, and engineers see engineering. Queue ownership is fixed after creation. Only administrators can write policy, cost and settings records or manage other staff memberships. Engineers can edit evaluation cases and read model/tool drafts. Notifications routed across queues contain an opaque record ID and generic title. Review decisions never write to or publish from the private index.
+Live changes require an administrator and a reason. Stale settings are rejected. Restoring settings loads an earlier snapshot into the form; an explicit Apply is still required. Pause rejects new chat requests before any turn or provider reservation is created. In-flight requests can finish. Owner retrieval and history reads remain available.
+
+Support drafts remain private to staff. Publishing requires reviewed public source citations and page ranges. Archiving a draft does not revoke the associated customer-facing procedure; use Customer playbooks to revoke it. Staff-only notes and private PDFs never enter that publication automatically.
 
 ## Verify locally
 
@@ -37,7 +34,9 @@ python3 -m http.server 8000 --directory public
 
 Use `http://localhost:8000/admin/?demo=1` for static review. Apply the new migration and run `test/talos-admin-db.sql` only against a disposable Supabase database. The SQL test rolls back its fixtures. Existing production and owner-only retrieval do not require this migration.
 
-## Authorized staging setup
+## Historical staging setup
+
+For the deployed alpha, use the owner-only **Create first staff admin** sign-in flow. The following describes isolated preview setup; production alpha now uses the explicit integrated-environment guard.
 
 1. Use a protected Vercel preview with repository-root Functions resolution and `public` for static output. With the Other framework preset, Vercel recognizes `public` as static output. Verify that POST `/api/talos-admin` reaches the handler. [Vercel build settings](https://vercel.com/docs/builds/configure-a-build)
 2. Set the preview-only variables from `.env.example` using an isolated Supabase project. Use its modern publishable key for the browser, and its service-role credential only on the server. Apply just the additive Talos migration in staging. The API rejects production mode. To use Talos CB on a protected Vercel preview, configure its project URL and keys in the Preview environment and set `TALOS_ALLOW_CB_ADMIN_PREVIEW=true` there. Keep the service credential server-side. Use an existing user with verified MFA and an active staff profile. The private document index also requires the corpus owner session.
@@ -51,7 +50,7 @@ Use `http://localhost:8000/admin/?demo=1` for static review. Apply the new migra
 4. Enable `ENABLE_TALOS_ADMIN` for the protected preview, then sign in and verify the staff role, queue visibility, approval and audit behavior. Mock chat starts paused when the console gate is enabled, including when the operational database cannot be reached. If mock chat testing is wanted, explicitly enable its separate flag and resume it from Emergency control. Confirm POST `/api/chat-preview` returns 503 while paused.
 5. Revoke access in Security when an employee leaves. Access is removed on the next request because membership is checked in the database. Also revoke Supabase sessions and remove the account through the staging Auth workflow.
 
-No hosted provider credentials are required. Before integrating inference, implement runtime policy checks, atomic spend reservations, provider usage reconciliation and emergency-gate enforcement in the actual provider path.
+No hosted provider credentials are required for deterministic flows. Atomic reservations, runtime tool controls and the new-turn pause gate are implemented. Verify provider configuration, rates and invoice reconciliation before authorizing billable traffic.
 
 ## Customer handoffs and Zoho delivery
 

@@ -60,7 +60,7 @@ export function createBackend(rawEnv:Env, request = fetch) {
       return user.id as string;
     },
     firstStaff(actor:string, activate:boolean) { return rpc('talos_first_staff',{actor,activate}); },
-    operation(actor:string, op:string, args:object) { if (['aircraft','save_aircraft','playbook_drafts','save_playbook_draft','release_status'].includes(op)) return rpc('talos_staff_release',{actor,op,args}); if (['playbooks','playbook_history','publish_playbook','revoke_playbook'].includes(op)) return rpc('talos_staff_playbooks',{actor,op,args}); return rpc(['handoffs','handoff_status','handoff_attachment'].includes(op) ? 'talos_staff_handoffs' : 'talos_staff_operation',{actor,op,args}); },
+    operation(actor:string, op:string, args:object) { if (['playbook_drafts','save_playbook_draft','archive_playbook_draft','publish_draft'].includes(op)) return rpc('talos_staff_draft_workflow',{actor,op,args}); if (['runtime','save_runtime'].includes(op)) return rpc('talos_staff_runtime',{actor,op,args}); if (['aircraft','save_aircraft','playbook_drafts','save_playbook_draft','release_status'].includes(op)) return rpc('talos_staff_release',{actor,op,args}); if (['playbooks','playbook_history','publish_playbook','revoke_playbook'].includes(op)) return rpc('talos_staff_playbooks',{actor,op,args}); return rpc(['handoffs','handoff_status','handoff_attachment'].includes(op) ? 'talos_staff_handoffs' : 'talos_staff_operation',{actor,op,args}); },
     async previewAllowed() { return (await rpc('talos_preview_allowed',{})) === true; }
   };
 }
@@ -90,6 +90,18 @@ export function createHandler(rawEnv:Env, backend = createBackend(rawEnv)) {
         return res.status(200).json(await backend.firstStaff(actor,activate));
       }
       if (input.op === 'bootstrap' || input.op === 'security' || input.op === 'metrics') return res.status(200).json(await backend.operation(actor,input.op,{}));
+      if (input.op === 'runtime') {
+        const data=await backend.operation(actor,'runtime',{});
+        return res.status(200).json({...data,paidCallsAuthorized:env.TALOS_PAID_AUTHORIZED==='true',providerConfigured:!!(env.TALOS_MODEL_KEY&&env.TALOS_ECONOMY_MODEL)});
+      }
+      if (input.op === 'save_runtime') {
+        const controls=object(input.controls), allowed=['assistant_paused','model_selection','playbook_lookup','sales_capture','support_capture'];
+        if(typeof input.version!=='string'||!/^[a-f0-9]{32}$/.test(input.version)||typeof input.reason!=='string'||!input.reason.trim()||input.reason.trim().length>400||
+          !Number.isSafeInteger(input.capMicros)||Number(input.capMicros)<0||Number(input.capMicros)>100000000||typeof input.modelEnabled!=='boolean'||
+          Object.keys(controls).length!==allowed.length||allowed.some(k=>typeof controls[k]!=='boolean')) throw new RequestError(400,'Check the live settings and give a reason for the change');
+        if(input.modelEnabled && (env.TALOS_PAID_AUTHORIZED!=='true'||!env.TALOS_MODEL_KEY||!env.TALOS_ECONOMY_MODEL)) throw new RequestError(400,'Provider setup and paid-call authorization are required before enabling model routing');
+        return res.status(200).json(await backend.operation(actor,'save_runtime',{version:input.version,reason:input.reason.trim(),capMicros:input.capMicros,modelEnabled:input.modelEnabled,controls}));
+      }
       if (input.op === 'release_status') {
         const status = await backend.operation(actor,'release_status',{});
         return res.status(200).json({...status,paidCallsAuthorized:env.TALOS_PAID_AUTHORIZED==='true'});
@@ -105,7 +117,18 @@ export function createHandler(rawEnv:Env, backend = createBackend(rawEnv)) {
       }
       if (input.op === 'playbook_drafts') {
         if (input.after!=null && !uuid(input.after)) throw new RequestError(400,'Invalid cursor');
-        return res.status(200).json(await backend.operation(actor,'playbook_drafts',{after:input.after??null}));
+        if(input.archived!=null&&typeof input.archived!=='boolean')throw new RequestError(400,'Invalid archive filter');
+        return res.status(200).json(await backend.operation(actor,'playbook_drafts',{after:input.after??null,archived:input.archived===true}));
+      }
+      if (input.op === 'archive_playbook_draft' || input.op === 'publish_draft') {
+        if(!uuid(input.id)||!Number.isSafeInteger(input.version)||Number(input.version)<1)throw new RequestError(400,'Invalid draft version');
+        if(input.op==='archive_playbook_draft'){
+          if(typeof input.archived!=='boolean')throw new RequestError(400,'Invalid archive state');
+          return res.status(200).json(await backend.operation(actor,input.op,{id:input.id,version:input.version,archived:input.archived}));
+        }
+        if(input.reviewed!==true||!Number.isSafeInteger(input.revision)||Number(input.revision)<0)throw new RequestError(400,'Review this procedure before publishing');
+        try{readBooks(JSON.stringify([{...object(input.body),id:'reviewed-publication'}]));}catch{throw new RequestError(400,'Invalid public citation, page range or reviewed step');}
+        return res.status(200).json(await backend.operation(actor,input.op,{id:input.id,version:input.version,revision:input.revision,reviewed:true,body:input.body}));
       }
       if (input.op === 'save_playbook_draft') {
         if (!uuid(input.id) || !Number.isSafeInteger(input.version) || Number(input.version)<0 || JSON.stringify(input.body??null).length>14000) throw new RequestError(400,'Invalid draft');

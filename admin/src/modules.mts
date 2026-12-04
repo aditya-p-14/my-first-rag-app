@@ -18,13 +18,13 @@ export const modules = {
   knowledge: {label:'Knowledge Base', description:'Inspect the private document index, review extraction records and manage customer-facing playbooks. Administrators can publish or revoke a reviewed playbook with public citations.', read:support, write:support, fields:{
     title, reference:{label:'Opaque document reference',required:true}, version:{label:'Document or firmware revision'}, access:choices('Classification','internal','restricted','public candidate'), status:choices('Review state','pending','changes requested','approved','archived'), notes
   }},
-  models: {label:'Model configuration', description:'Save versioned drafts. The assistant does not consume these settings in this MVP.', read:engineering, write:admin, fields:{
+  models: {label:'Advanced model drafts', description:'Save versioned drafts. The assistant does not consume these settings in this MVP.', read:engineering, write:admin, fields:{
     title, routing:choices('Routing','economy','hybrid','quality'), model:{label:'Model identifier'}, fallback:{label:'Fallback identifier'}, temperature:{label:'Temperature',type:'number',min:0,max:1}, passages:{label:'Max passages',type:'number',min:2,max:12}, maxTokens:{label:'Max response tokens',type:'number',min:1,max:12000}, evidence:{label:'Require evidence',type:'checkbox'}, escalation:{label:'Escalate unresolved issues',type:'checkbox'}, prompt:{label:'Prompt draft',type:'textarea'}
   }},
-  tools: {label:'Tool controls', description:'Record individual tool policy drafts. External providers and customer tool dispatch are unavailable.', read:engineering, write:admin, fields:{
+  tools: {label:'Live tool controls', description:'Record individual tool policy drafts. External providers and customer tool dispatch are unavailable.', read:engineering, write:admin, fields:{
     name:choices('Tool',...tools), policy:choices('Policy','disabled','read approved evidence','calculate','read only','verified customer','authorized write','approved links only','restricted external retrieval'), notes
   }},
-  costs: {label:'Costs & budgets', description:'Save a monthly plan and forecast usage. Live billing, quota enforcement and spend alerts require provider telemetry and a provider adapter.', read:admin, write:admin, fields:{
+  costs: {label:'Live costs & budget', description:'Save a monthly plan and forecast usage. Live billing, quota enforcement and spend alerts require provider telemetry and a provider adapter.', read:admin, write:admin, fields:{
     title, budget:{label:'Monthly budget (USD)',type:'number',required:true,min:10,max:250}, volume:{label:'Monthly conversations',type:'number',required:true,min:100,max:10000}, unit:{label:'Estimated USD per conversation',type:'number',required:true,min:0,max:10}
   }},
   evaluation: {label:'Evaluation & playground', description:'Save test cases and run a free comparison against the built-in demo corpus. Semantic search, private retrieval and hosted inference are unavailable.', read:engineering, write:engineering, fields:{
@@ -39,7 +39,7 @@ export const modules = {
   notifications: {label:'Notifications', description:'In-app alerts and acknowledgements. Email, chat and telemetry-driven delivery are unavailable.', read:all, write:all, fields:{
     title, queue:choices('Recipient','admin','support','sales','engineering'), status:choices('Status','open','acknowledged'), notes
   }},
-  emergency: {label:'Emergency control', description:'Pauses new mock chat requests on previews where the console is enabled. Owner-only manual search stays available.', read:admin, write:admin, fields:{
+  emergency: {label:'Pause chatbot', description:'Pauses new mock chat requests on previews where the console is enabled. Owner-only manual search stays available.', read:admin, write:admin, fields:{
     paused:{label:'Pause preview assistant',type:'checkbox'}, reason:{label:'Reason',required:true}
   }},
 } satisfies Record<string,Module>;
