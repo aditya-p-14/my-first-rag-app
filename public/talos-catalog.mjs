@@ -9,7 +9,7 @@ export const destinations = Object.freeze({
   roi:'https://talosdrones.com/pages/roi-calculator'
 })
 export const products = Object.freeze([
-  {id:'T50', name:'DJI Agras T50', tank:40},
+  {id:'T50', name:'DJI Agras T50', tank:40, referenceMsrp:17999},
   {id:'T100', name:'DJI Agras T100', tank:100}
 ])
 export const accessories = Object.freeze({T100:'Optional orchard mist sprinkler kit'})
