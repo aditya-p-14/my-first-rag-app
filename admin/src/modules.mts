@@ -15,7 +15,7 @@ export const modules = {
   conversations: {label:'Conversations', description:'Triage redacted conversation reviews and assign follow-up. Live chat capture and private evidence traces are unavailable.', read:all, write:all, fields:{
     title, queue:choices('Queue','support','sales','engineering'), model:{label:'Drone model'}, topic:{label:'Topic'}, feedback:{label:'Customer feedback (redacted)'}, assignee:{label:'Assigned staff identifier'}, status:choices('Status','needs review','assigned','flagged','escalated','resolved'), notes
   }},
-  knowledge: {label:'Knowledge & OCR', description:'Review extraction and proposed corrections. Approval records a review decision. Corpus publishing, uploads, OCR workers and document viewing are unavailable here.', read:support, write:support, fields:{
+  knowledge: {label:'Knowledge & OCR', description:'Review extraction records and customer-facing playbooks. Administrators can publish or revoke a reviewed playbook with public citations.', read:support, write:support, fields:{
     title, reference:{label:'Opaque document reference',required:true}, version:{label:'Document or firmware revision'}, access:choices('Classification','internal','restricted','public candidate'), status:choices('Review state','pending','changes requested','approved','archived'), notes
   }},
   models: {label:'Model configuration', description:'Save versioned drafts. The assistant does not consume these settings in this MVP.', read:engineering, write:admin, fields:{

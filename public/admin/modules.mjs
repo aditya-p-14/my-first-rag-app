@@ -72,7 +72,7 @@ export const modules = {
     },
     knowledge: {
         label: 'Knowledge & OCR',
-        description: 'Review extraction and proposed corrections. Approval records a review decision. Corpus publishing, uploads, OCR workers and document viewing are unavailable here.',
+        description: 'Review extraction records and customer-facing playbooks. Administrators can publish or revoke a reviewed playbook with public citations.',
         read: support,
         write: support,
         fields: {

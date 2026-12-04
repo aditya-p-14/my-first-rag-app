@@ -14,7 +14,7 @@ The API uses a server-only credential for two narrowly scoped RPCs. Operational 
 |---|---|---|
 | Overview and analytics | Role-scoped counts by module and status | Model metrics, service health, business outcomes and labor savings telemetry unavailable |
 | Conversations | Redacted review entries, queue scoping, search of loaded entries, assignment, flagging and escalation | Live capture and transcript, feedback and execution-trace feeds unavailable |
-| Knowledge and OCR | Classified review queue, reference and revision tracking, approve/request changes/archive; approval of public candidates limited to administrators | Uploads, PDF/CSV ingestion, page preview, OCR/index jobs and publication unavailable |
+| Knowledge and OCR | Classified review queue, reference and revision tracking, approve/request changes/archive; approval of public candidates limited to administrators | Private file uploads, PDF/CSV ingestion, page preview and OCR/index jobs unavailable |
 | Models and tools | Versioned model/prompt drafts, history and rollback; per-tool policy records | Provider routing, publish workflow and runtime tool enforcement unavailable |
 | Costs | Monthly plan, forecast, capacity and projected 50/80/100% thresholds | Usage ledger, actual billing, enforced quotas and spend alerts unavailable |
 | Evaluation/playground | Saved test cases and deterministic keyword comparison on fictional citations | Persisted runs, semantic/hybrid retrieval and model evaluation unavailable |
@@ -64,3 +64,10 @@ The explicit operator command `node tools/deliver-zoho.mjs` handles one opted-in
 A database claim reserves each handoff for one worker. A confirmed provider ID marks it delivered. A rejected or ambiguous result becomes `needs_review`. Interrupted claims remain `sending`. For either state an operator must search Zoho by the UUID (lead custom field or ticket subject) before manually reconciling the outbox. Record a confirmed remote ID as delivered, or restore pending only after confirming the provider did not create the record. With access to the staging database, select the UUID from `talos_ops.zoho_outbox` by the handoff ID. Normal retries never select sending or needs-review rows. No worker is scheduled or enabled by the migration.
 
 [Zoho CRM upserts](https://www.zoho.com/crm/developer/docs/api/v8/upsert-records.html) · [Zoho Desk API](https://desk.zoho.com/DeskAPIDocument)
+
+
+## Publishing reviewed customer support instructions
+
+On staging, apply the playbook migration after the staff handoff migration. In the authenticated console open Knowledge & OCR → Publish a playbook. Enter the exact aircraft, firmware (or `all` when reviewed for every firmware), warning, public citation title and URL, and one to twelve customer-facing steps. Enter up to sixteen reviewed alternate warnings or exact error codes, one per line. Enter first and last source page for each step. Confirm the public wording and source before publishing. Technicians can inspect publications and revision history. An active administrator with an MFA-verified session can publish, revise or revoke. Staff review notes, source PDFs, and owner-only text do not feed this workflow.
+
+A new successful chat turn reads up to 50 enabled publications from the same database. Each published revision has its own runtime ID so earlier step outcomes do not apply to revised instructions. Revocation affects subsequent new turns. Completed request retries and conversation history preserve what the customer previously received. Configured legacy playbooks remain available. Duplicate warning/model/overlapping firmware combinations among managed publications are rejected. If multiple eligible instructions match at runtime, including a legacy entry or a paraphrased warning, the assistant routes to a technician. Disabling playbook lookup suppresses both sources. Changes between two administrators require reloading the latest revision before another save.
