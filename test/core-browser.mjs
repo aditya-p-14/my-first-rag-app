@@ -79,7 +79,7 @@ try{
   await demo.getByText('Calculate potential savings',{exact:true}).click()
   await demo.getByLabel('Acres',{exact:true}).fill('1000')
   await demo.getByText('$14,000 / year',{exact:true}).waitFor()
-  const pick=async name=>{await demo.locator('#catalog summary').click();await demo.locator('#library button').filter({has:demo.getByText(name,{exact:true})}).click()}
+  const pick=async name=>{await demo.getByRole('button',{name:'Components 12'}).click();await demo.locator('#library button').filter({has:demo.getByText(name,{exact:true})}).click()}
   assert.equal(await demo.locator('#library button').count(),12)
   for(const name of ['Text response','Product card','Comparison table','ROI calculator','Citation card','Navigation card'])await pick(name)
   await pick('Diagnostic checklist')
