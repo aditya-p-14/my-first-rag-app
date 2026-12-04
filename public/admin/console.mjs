@@ -620,6 +620,16 @@ async function sectionPage(section, active) {
     const spec = modules[section];
     content.append(node('p', spec.description));
     if (section === 'knowledge' && !demo) {
+        const privateIndex = node('details');
+        privateIndex.append(node('summary', 'Private document index'));
+        privateIndex.addEventListener('toggle', ()=>{
+            if (!privateIndex.open || privateIndex.querySelector('iframe')) return;
+            const frame = node('iframe', '', 'knowledge-frame');
+            frame.title = 'Private document inventory and retrieval';
+            frame.src = './private-knowledge.html';
+            privateIndex.append(frame);
+        });
+        content.append(privateIndex);
         await publications(active);
         if (!active()) return;
     }

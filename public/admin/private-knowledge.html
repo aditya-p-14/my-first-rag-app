@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self' https://*.supabase.co https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co; worker-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>Private document index</title>
+<link rel="stylesheet" href="./console.css">
+<script type="module" src="./private-knowledge.mjs"></script>
+</head>
+<body>
+<p>Sign in as the corpus owner to see private documents and test retrieval. <a href="/" target="_blank" rel="noopener noreferrer">Open private index sign-in and sync</a>.</p>
+<button id="refresh" type="button">Refresh documents</button>
+<p id="inventory-status" role="status"></p>
+<ul id="documents" class="knowledge-list"></ul>
+<button id="more" type="button" hidden>Load more documents</button>
+<section id="ai-test" hidden>
+  <form id="ai-query">
+    <label for="ai-question">Test private retrieval</label>
+    <input id="ai-question" required maxlength="1000">
+    <button type="submit">Search manuals</button>
+  </form>
+  <div id="evidence" aria-live="polite"></div>
+</section>
+</body>
+</html>

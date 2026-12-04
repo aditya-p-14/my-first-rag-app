@@ -12,7 +12,7 @@ jobs:
     timeout-minutes: 8
     services:
       postgres:
-        image: postgres:17
+        image: pgvector/pgvector:pg17
         env:
           POSTGRES_PASSWORD: fixture
         ports: ['5432:5432']
@@ -28,10 +28,10 @@ jobs:
           node-version: '22'
       - run: node --test test/*.test.mjs tools/*.test.mjs
       - run: psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
-      - name: Apply operational schemas to the disposable database
+      - name: Apply repository migrations to the disposable database
         run: |
-          psql -v ON_ERROR_STOP=1 -c 'create schema auth; create table auth.users (id uuid primary key, is_anonymous boolean not null default false);'
-          for migration in supabase/migrations/20261204*.sql; do
+          psql -v ON_ERROR_STOP=1 -c "create schema extensions; create schema auth; create table auth.users (id uuid primary key, is_anonymous boolean not null default false); create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid'; grant usage on schema auth to authenticated; alter database postgres set search_path = public, extensions;"
+          for migration in supabase/migrations/*.sql; do
             psql -v ON_ERROR_STOP=1 -f "$migration"
           done
       - name: Verify ledger and staff queue contracts
