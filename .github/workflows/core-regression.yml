@@ -1,0 +1,43 @@
+name: Talos core regression
+on:
+  push:
+    branches: [feature/talos-core-platform, feature/talos-staff-handoffs, feature/talos-publish-playbooks, staging/talos-platform]
+  pull_request:
+    paths: ['api/**','lib/**','public/**','supabase/**','test/**','.github/workflows/core-regression.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: fixture
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGUSER: postgres
+      PGPASSWORD: fixture
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test test/*.test.mjs tools/*.test.mjs
+      - run: psql -v ON_ERROR_STOP=1 -c 'create role anon; create role authenticated; create role service_role;'
+      - name: Apply repository migrations to the disposable database
+        run: |
+          psql -v ON_ERROR_STOP=1 -c "create schema extensions; create schema auth; create table auth.users (id uuid primary key, is_anonymous boolean not null default false); create function auth.uid() returns uuid language sql stable as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid'; grant usage on schema auth to authenticated; alter database postgres set search_path = public, extensions;"
+          for migration in supabase/migrations/*.sql; do
+            psql -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Verify ledger and staff queue contracts
+        run: |
+          for fixture in test/*.sql; do
+            psql -v ON_ERROR_STOP=1 -f "$fixture"
+          done
+      - run: npm install --prefix "$RUNNER_TEMP/talos-browser" --ignore-scripts --no-audit --no-fund playwright-core@1.56.1
+      - run: PLAYWRIGHT_REQUIRE_BASE="$RUNNER_TEMP/talos-browser/package.json" TALOS_TEST_DATABASE=fixture node test/core-browser.mjs

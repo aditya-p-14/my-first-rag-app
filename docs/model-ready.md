@@ -1,0 +1,5 @@
+# Model-ready chat preview
+The existing owner-only retrieval endpoint stays unchanged. This branch adds an isolated mock chat contract and deterministic ROI math. No AI provider, CRM credentials or private manual text is required.
+Run: node --test test/*.test.mjs tools/*.test.mjs
+For a protected development preview only, set ENABLE_MOCK_CHAT=true; POST /api/chat-preview with JSON {"message":"T55 pump error"}. The endpoint defaults to disabled. History is supplied by the client and is untrusted; it is not durable session storage.
+Next: implement provider adapter; verify owner session before private retrieval; never send private manuals to a public customer; create a separately approved public corpus; enforce server-side tool authorization; add distributed quotas, authenticated sessions, redacted monitoring, provider output validation and spend limits before enabling real model calls. Shopify and Zoho tools remain unconnected. ROI math uses user-provided assumptions, not guaranteed savings.

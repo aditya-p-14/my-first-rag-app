@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agras retrieval workbench</title>
+<style>
+:root{font:16px/1.5 system-ui;color:#182827;background:#f5f7f6}main{max-width:850px;margin:5vh auto;padding:20px}h1{letter-spacing:-.04em}article{background:white;border:1px solid #ced9d5;padding:16px 22px;margin:12px 0;border-radius:10px}h2{font-size:1.05rem}summary,label{cursor:pointer}li{overflow-wrap:anywhere}input{margin:6px}strong{color:#125947}
+</style><main><h1>Agras retrieval workbench</h1>
+<label>Load a comparison export <input type="file" accept=".json" id="upload"></label>
+<p id="status" role="status">Choose the JSON from “Compare 20 searches” in the demo.</p>
+<label><input id="misses" type="checkbox" checked> Show only hybrid misses</label><section id="list"></section></main>
+<script>
+const upload=document.querySelector('#upload'), misses=document.querySelector('#misses'), list=document.querySelector('#list'), statusLine=document.querySelector('#status');
+let rows=[];
+function add(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.append(el);return el}
+function render(){
+ list.replaceChildren();
+ for(const row of rows.filter(row=>!misses.checked||!row.hybrid)){
+  const card=add(list,'article','');
+  add(card,'h2',row.question);
+  add(card,'strong','Hybrid '+(row.hybrid?'passed':'missed')+' · Keyword '+(row.baseline?'passed':'missed'));
+  add(card,'p','Expected: '+[row.expected].flat().join(' or ')+(row.expectedCitation?' · '+row.expectedCitation:''));
+  for(const [name,key] of [['Hybrid results','hybridResults'],['Keyword results','baselineResults']]){
+   const details=add(card,'details','');details.open=key==='hybridResults';add(details,'summary',name);
+   const hits=row[key];if(!hits.length)add(details,'p','No match');else{const ol=add(details,'ol','');for(const hit of hits)add(ol,'li',hit.join(' · '))}
+  }
+ }
+}
+function load(data){
+ if(!Array.isArray(data)||!data.length||!data.every(r=>r&&typeof r.question==='string'&&typeof r.hybrid==='boolean'&&typeof r.baseline==='boolean'&&['hybridResults','baselineResults'].every(k=>Array.isArray(r[k])&&r[k].every(h=>Array.isArray(h)&&h.length===2&&h.every(v=>typeof v==='string')))))throw Error();
+ rows=data;statusLine.textContent='Hybrid '+rows.filter(r=>r.hybrid).length+'/'+rows.length+' · Keyword '+rows.filter(r=>r.baseline).length+'/'+rows.length;render();
+}
+upload.onchange=async()=>{try{load(JSON.parse(await upload.files[0].text()))}catch{rows=[];render();statusLine.textContent='Choose a valid retrieval comparison JSON.'}};
+misses.onchange=render;
+</script></html>

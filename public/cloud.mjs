@@ -1,3 +1,5 @@
+import {mountTalosOperations} from './talos-admin.mjs'
+import {bindEvidenceTest} from './evidence-test.mjs'
 import {embed,windowsFor,rerank} from './hybrid.mjs'
 import {projectUrl,publishableKey} from './cloud-config.mjs'
 export async function cloudIndex({docs,search,prepare}){
@@ -12,7 +14,11 @@ export async function cloudIndex({docs,search,prepare}){
   const {data,error}=await client.auth.getSession()
   if(error)throw error
   let signedIn=!!data.session
+  const updateEvidenceUser=bindEvidenceTest(client)
+  const updateOperations=mountTalosOperations(root,async()=> (await client.auth.getSession()).data.session?.access_token)
   function controls(){
+    updateOperations(signedIn)
+    updateEvidenceUser(signedIn)
     button('login').hidden=signedIn
     button('email').hidden=signedIn
     button('sync').hidden=!signedIn
@@ -36,12 +42,14 @@ export async function cloudIndex({docs,search,prepare}){
       const {data:manifest,error}=await client.from('agras_documents').select('doc_id,revision')
       if(error)throw error
       const known=new Map(manifest.map(d=>[d.doc_id,d.revision]))
-      let added=0,skipped=0
+      let added=0,skipped=0,legacy=0
       for(const [i,doc] of local.entries()){
         report('Syncing '+(i+1)+' of '+local.length+' · '+doc.name)
         const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(['minilm-q8-v1',doc.name,doc.chunks])))
         const revision=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('')
         if(known.get(doc.id)===revision){skipped++;continue}
+        // An older local extractor can hold a title-only copy of a cloud-reviewed table.
+        if(known.has(doc.id) && (doc.extractorVersion || 1)<3){legacy++;continue}
         const pieces=doc.chunks.flatMap(windowsFor)
         for(let j=0;j<pieces.length;j+=4){
           const batch=pieces.slice(j,j+4)
@@ -52,7 +60,7 @@ export async function cloudIndex({docs,search,prepare}){
         if(error)throw error
         added++
       }
-      report(added+' synced · '+skipped+' already current.')
+      report(added+' synced · '+skipped+' already current.'+(legacy?' '+legacy+' older local extracts differ. Reimport their PDFs to update them.':''))
     }catch(err){report('Sync paused. '+err.message+' Completed documents are saved.')}finally{sync.disabled=false}
   }
   return async question=>{

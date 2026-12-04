@@ -9,3 +9,25 @@ Serve public/ at the existing agras-support-demo.vercel.app origin to reuse the 
 5. After syncing the entire corpus, use Compare 20 searches in the original Chrome profile. The downloaded JSON shows the local baseline and hybrid results for every query. Three questions are previously tuned regression checks. The remaining questions are evaluation prompts based on this collection. For the radar and USB regression checks, the export also records citation and unnecessary secondary-result counts. Review other returned pages when judging answer completeness. The comparison is not a measure of generated-answer quality.
 
 The index is private to each signed-in Supabase user. Reranking thresholds are initial settings and require validation on the actual corpus. This implementation serves retrieved evidence and does not generate customer-facing answers.
+
+## Private retrieval development
+
+Open the dev preview, sign into the account that owns the manuals, and use **Test AI retrieval**. It returns source passages and page locations for inspection. The backend accepts POST /api/retrieve with the signed-in user's Supabase bearer token. The browser can supply the existing MiniLM query embedding for hybrid retrieval. When the model download is unavailable, the endpoint can search by keywords. No hosted answer model or model-provider key is required.
+
+For an image-based table whose PDF text contains just the document title, reimport that PDF on dev, review the extracted rows against the displayed original, then sync. Check quantities and units on the saved passage as well as its retrieval rank.
+
+Run the regression tests with Node 20 or newer:
+
+    node --test test/*.test.mjs tools/*.test.mjs
+
+To score new retrieval results, keep the case definitions and ranked passages private and run:
+
+    node tools/evaluate-retrieval.mjs cases.json ranks.json
+
+## Talos customer platform
+
+The unified widget is available at `/assistant.html`. The existing authenticated workspace hosts an operations panel, and `/api/core-admin` exposes its versioned contract. See [platform setup, costs, test coverage and release dependencies](docs/talos-core.md).
+
+## Talos AI Admin Console
+
+Open `/admin/?demo=1` for the sample workspace. Staff can open CRM in `/admin/` to review customer handoffs. See [the staging setup and delivery guide](docs/talos-admin.md).
