@@ -1,5 +1,7 @@
 import {validReply,media} from './talos-contract.mjs'
+import {annualSavings} from './talos-calculator.mjs'
 import {products,destinations} from './talos-catalog.mjs'
+const preview=null // Replaced only in the standalone, offline demo build.
 const $=s=>document.querySelector(s)
 const thread=$('#thread'), composer=$('#composer'), box=$('#message'), status=$('#status')
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el}
@@ -24,6 +26,7 @@ function formCard(kind){
   email.type='email';email.required=true;email.maxLength=254
   consent.type='checkbox';consent.required=true;file.type='file';file.accept='image/jpeg,image/png,application/pdf'
   form.append(node('strong',kind==='lead'?'Request a sales follow-up':'Request technician review'),label('Email',email),label('Optional photo or PDF (256 KB maximum)',file),label('I agree to share this conversation summary and attachment with Talos for follow-up.',consent),node('button','Submit request'))
+  if(preview){email.value='grower@example.org';file.disabled=true;form.prepend(node('small','Demo form · stays in this tab'))}
   form.onsubmit=async e=>{
     e.preventDefault();if(busy)return
     const handoff={kind,email:email.value,consent:consent.checked}, f=file.files[0]
@@ -33,10 +36,25 @@ function formCard(kind){
   }
   return form
 }
+function quickSavings(){
+  const form=node('form',undefined,'quick-savings'),inputs={}
+  form.append(node('h3','Annual savings estimate'))
+  const grid=node('div',undefined,'fields')
+  for(const [key,title,value] of [['farmland','Acres',800],['passes','Passes / year',3],['currentCost','Current $ / acre',6.5],['droneCost','Drone $ / acre',3]]){
+    const input=node('input');Object.assign(input,{type:'number',min:0,max:1e9,step:'any',required:true,value});inputs[key]=input;grid.append(label(title,input))
+  }
+  const result=node('output'),save=node('button','Use estimate in chat');save.type='submit'
+  function assumptions(){return {droneFuel:0,currentFuel:0,gasPrice:0,dieselPrice:0,...Object.fromEntries(Object.entries(inputs).map(([k,input])=>[k,input.valueAsNumber]))}}
+  function update(){
+    const valid=form.checkValidity();save.disabled=!valid;result.textContent=valid?new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',maximumFractionDigits:0}).format(annualSavings(assumptions()).savings)+' / year':'Enter valid assumptions.'
+  }
+  form.append(grid,result,node('small','Illustrative operating savings before equipment purchase.'),save)
+  form.oninput=update;form.onsubmit=e=>{e.preventDefault();if(form.reportValidity())send('Use my annual savings estimate',{roi:{mode:'annual_savings',assumptions:assumptions()}})};update();return form
+}
 const components={
   product(c){const p=products.find(x=>x.id===c.id),el=node('section',undefined,'card');el.append(node('h3',p.name),node('p',p.tank+' L spray tank'),anchor(p.id,'View product'));return el},
   comparison(c){const t=node('table'),h=t.createTHead().insertRow();for(const s of ['Aircraft','Spray tank'])h.append(node('th',s));const b=t.createTBody();for(const id of c.ids){const p=products.find(x=>x.id===id),r=b.insertRow();r.insertCell().append(anchor(id,p.name));r.insertCell().textContent=p.tank+' L'}return t},
-  calculator(){const f=node('iframe');f.title='Agricultural operation calculator';f.src='/roi-calculator.html';f.loading='lazy';return f},
+  calculator(c,intent){const wrap=node('section',undefined,'calc-wrap'),details=node('details');details.open=intent==='roi';details.append(node('summary','Full operation calculator'));const f=node('iframe');f.title='Agricultural operation calculator';if(preview)f.srcdoc=preview.calculator;else f.src='/roi-calculator.html';f.loading='lazy';details.append(f);wrap.append(quickSavings(),details);return wrap},
   checklist(c){const el=node('section'),list=node('ol');for(const item of c.items)list.append(node('li',item));el.append(list);for(const [k,title] of [['resolved','Resolved'],['persists','Still happening'],['unable','Unable to check']])el.append(button(title,()=>send(title,{outcome:k,diagnosticKey:c.key})));return el},
   image(c){const img=node('img');Object.assign(img,media[c.id]||{src:c.url,alt:c.alt});img.loading='lazy';return img},
   chart(c){const fig=node('figure');const max=Math.max(1,...c.points.map(p=>Math.abs(p.value)));for(const p of c.points){const bar=node('meter');bar.min=0;bar.max=max;bar.value=Math.abs(p.value);fig.append(label(p.label+' '+p.value.toLocaleString(),bar))}return fig},
@@ -46,7 +64,7 @@ function render(r,requestId){
   if(!validReply(r))throw Error('Unexpected response format.')
   for(const el of thread.querySelectorAll('.answer button,.answer input'))el.disabled=true
   const el=node('article',undefined,'message answer');el.append(node('span','Talos','byline'),markdown(r.content))
-  for(const c of r.components)el.append(components[c.type](c))
+  for(const c of r.components)el.append(components[c.type](c,r.intent))
   if(r.citations.length){const details=node('details',undefined,'sources');details.append(node('summary','Sources'));for(const c of r.citations)details.append(anchor(c.key,c.label,c.url));el.append(details)}
   const actions=node('div',undefined,'actions');for(const a of r.actions)actions.append(button(a,()=>send(a)));el.append(actions)
   if(requestId){
@@ -60,7 +78,7 @@ function render(r,requestId){
 }
 let restore=false
 let session=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
-try{if(/^[a-f0-9]{64}$/.test(sessionStorage.talosCore)){session=sessionStorage.talosCore;restore=true}else sessionStorage.talosCore=session}catch{}
+try{if(!preview){if(/^[a-f0-9]{64}$/.test(sessionStorage.talosCore)){session=sessionStorage.talosCore;restore=true}else sessionStorage.talosCore=session}}catch{}
 let busy=false,pendingCalculator=null
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.data?.type!=='talos.roi.v1'||![...thread.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source))return
@@ -75,6 +93,7 @@ async function send(message,extra={},retry){
   if(!retry){box.value='';thread.append(node('p',message,'message user'));$('#intro')?.remove()}
   status.textContent='Working…'
   try{
+    if(preview){const result=await preview.turn(input);render(result);status.textContent='';return}
     const response=await fetch('/api/core',{method:'POST',headers:{'Content-Type':'application/json','X-Talos-Session':session,Accept:'application/x-ndjson'},body:JSON.stringify(input)})
     if(!response.ok)throw Error(response.status===429?'Usage limit reached. Please try again later.':'The assistant could not complete this request.')
     let result
@@ -110,3 +129,5 @@ if(restore){
   finally{busy=false;$('#send').disabled=false}
 }
 
+
+if(preview)await send('Compare sprayers for my farm')
