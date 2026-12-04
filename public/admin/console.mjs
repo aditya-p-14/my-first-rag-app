@@ -165,36 +165,57 @@ function login() {
         password.control.value = '';
         const factor = user.factors?.find((item)=>item.status === 'verified' && item.factor_type === 'totp');
         if (attempt !== signInAttempt) return;
-        if (!factor) throw new Error('Ask your administrator to arrange authenticator enrollment.');
-        const factorPath = 'factors/' + encodeURIComponent(factor.id);
-        const formMfa = node('form', '', 'login');
-        const code = input('Authenticator code');
-        code.control.inputMode = 'numeric';
-        code.control.autocomplete = 'one-time-code';
-        code.control.pattern = '[0-9]{6}';
-        formMfa.append(code.wrapper, button('Back', ()=>reset()));
-        formHandler(formMfa, async ()=>{
-            const challenge = await authRequest(factorPath + '/challenge', {}, token);
-            const verified = await authRequest(factorPath + '/verify', {
-                challenge_id: challenge.id,
-                code: code.control.value
-            }, token);
-            code.control.value = '';
-            if (attempt !== signInAttempt) return;
-            key = verified.access_token;
-            try {
-                const staff = await api('bootstrap');
-                if (attempt !== signInAttempt) return;
-                session = staff;
-                expiry = setTimeout(()=>reset('Session expired. Sign in again.'), Math.min(verified.expires_in || 900, 900) * 1000);
-                await draw();
-            } catch (error) {
-                key = '';
-                throw error;
+        function showVerification(factorId, previousForm, secret) {
+            const factorPath = 'factors/' + encodeURIComponent(factorId);
+            const formMfa = node('form', '', 'login');
+            if (secret) {
+                formMfa.append(node('p', 'In your authenticator app, add a time-based account named Talos Management using this setup key.'), node('pre', secret));
             }
-        }).textContent = 'Verify';
-        form.replaceWith(formMfa);
-        code.control.focus();
+            const code = input('Authenticator code');
+            code.control.inputMode = 'numeric';
+            code.control.autocomplete = 'one-time-code';
+            code.control.pattern = '[0-9]{6}';
+            formMfa.append(code.wrapper, button('Back', ()=>reset()));
+            formHandler(formMfa, async ()=>{
+                const challenge = await authRequest(factorPath + '/challenge', {}, token);
+                const verified = await authRequest(factorPath + '/verify', {
+                    challenge_id: challenge.id,
+                    code: code.control.value
+                }, token);
+                code.control.value = '';
+                if (attempt !== signInAttempt) return;
+                key = verified.access_token;
+                try {
+                    const staff = await api('bootstrap');
+                    if (attempt !== signInAttempt) return;
+                    session = staff;
+                    expiry = setTimeout(()=>reset('Session expired. Sign in again.'), Math.min(verified.expires_in || 900, 900) * 1000);
+                    await draw();
+                } catch (error) {
+                    key = '';
+                    throw error;
+                }
+            }).textContent = 'Verify';
+            previousForm.replaceWith(formMfa);
+            code.control.focus();
+        }
+        if (factor) {
+            showVerification(factor.id, form);
+            return;
+        }
+        const setup = node('form', '', 'login');
+        setup.append(node('p', 'Set up an authenticator to finish signing in.'), button('Back', ()=>reset()));
+        formHandler(setup, async ()=>{
+            const enrolled = await authRequest('factors', {
+                factor_type: 'totp'
+            }, token);
+            if (attempt !== signInAttempt) return;
+            if (typeof enrolled?.id !== 'string' || typeof enrolled?.totp?.secret !== 'string') {
+                throw new Error('Authenticator setup failed. Sign in again to retry.');
+            }
+            showVerification(enrolled.id, setup, enrolled.totp.secret);
+        }).textContent = 'Set up authenticator';
+        form.replaceWith(setup);
     }).textContent = 'Continue';
     const link = node('a', 'Explore demo data');
     link.href = '?demo=1';
