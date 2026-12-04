@@ -1,5 +1,8 @@
+import {chatErrorMessage} from './talos-chat-error.mjs'
 import {validReply,media} from './talos-contract.mjs'
 import {products,destinations} from './talos-catalog.mjs'
+const demo=new URLSearchParams(location.search).get('demo')==='1'
+const demoChat=demo?(await import('./talos-demo.mjs')).createDemoChat():null
 const $=s=>document.querySelector(s)
 const thread=$('#thread'), composer=$('#composer'), box=$('#message'), status=$('#status')
 function node(tag,text,cls){const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el}
@@ -47,7 +50,7 @@ function render(r,requestId){
   for(const el of thread.querySelectorAll('.answer button,.answer input'))el.disabled=true
   const el=node('article',undefined,'message answer');el.append(node('span','Talos','byline'),markdown(r.content))
   for(const c of r.components)el.append(components[c.type](c))
-  if(r.citations.length){const details=node('details',undefined,'sources');details.append(node('summary','Sources'));for(const c of r.citations)details.append(anchor(c.key,c.label,c.url));el.append(details)}
+  if(r.citations.length){const details=node('details',undefined,'sources');details.append(node('summary','Sources'));for(const c of r.citations)details.append(demo&&c.label.startsWith('Synthetic example')?node('p',c.label):anchor(c.key,c.label,c.url));el.append(details)}
   const actions=node('div',undefined,'actions');for(const a of r.actions)actions.append(button(a,()=>send(a)));el.append(actions)
   if(requestId){
     const feedback=button('Helpful',async()=>{
@@ -60,7 +63,7 @@ function render(r,requestId){
 }
 let restore=false
 let session=Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('')
-try{if(/^[a-f0-9]{64}$/.test(sessionStorage.talosCore)){session=sessionStorage.talosCore;restore=true}else sessionStorage.talosCore=session}catch{}
+if(!demo)try{if(/^[a-f0-9]{64}$/.test(sessionStorage.talosCore)){session=sessionStorage.talosCore;restore=true}else sessionStorage.talosCore=session}catch{}
 let busy=false,pendingCalculator=null
 window.addEventListener('message',e=>{
   if(e.origin!==location.origin||e.data?.type!=='talos.roi.v1'||![...thread.querySelectorAll('iframe')].some(f=>f.contentWindow===e.source))return
@@ -75,8 +78,13 @@ async function send(message,extra={},retry){
   if(!retry){box.value='';thread.append(node('p',message,'message user'));$('#intro')?.remove()}
   status.textContent='Working…'
   try{
+    if(demo){
+      render(await demoChat(input))
+      status.textContent=''
+      return
+    }
     const response=await fetch('/api/core',{method:'POST',headers:{'Content-Type':'application/json','X-Talos-Session':session,Accept:'application/x-ndjson'},body:JSON.stringify(input)})
-    if(!response.ok)throw Error(response.status===429?'Usage limit reached. Please try again later.':'The assistant could not complete this request.')
+    if(!response.ok)throw Error(await chatErrorMessage(response,input.locale))
     let result
     if(response.headers.get('content-type')?.includes('ndjson')){
       const reader=response.body.pipeThrough(new TextDecoderStream()).getReader();let pending=''
@@ -85,7 +93,9 @@ async function send(message,extra={},retry){
         for(const line of lines){const event=JSON.parse(line);if(event.type==='status')status.textContent='Preparing your answer…';if(event.type==='result')result=event.reply;if(event.type==='error')throw Error('Service temporarily unavailable.')}}
     }else result=await response.json()
     render(result,input.requestId);status.textContent=''
-  }catch(e){status.textContent=e.message+' ';status.append(button('Retry',()=>send(message,extra,input)))}
+  }catch(e){status.textContent=e.message+' ';status.append(button('Retry',()=>send(message,extra,input)))
+    if(!demo){const link=node('a','Open interactive demo');link.href='/assistant.html?demo=1';status.append(' ',link)}
+  }
   finally{
     busy=false;$('#send').disabled=false;box.focus()
     if(pendingCalculator){const roi=pendingCalculator;pendingCalculator=null;await send('Use my calculator assumptions',{roi})}
@@ -93,6 +103,15 @@ async function send(message,extra={},retry){
 }
 composer.onsubmit=e=>{e.preventDefault();send(box.value.trim())}
 box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();composer.requestSubmit()}}
+if(demo){
+  const notice=$('#demo-notice')
+  notice.hidden=false
+  notice.textContent='Interactive demo · Conversation resets on reload. Use sample details. No staff requests or feedback are submitted.'
+  $('#intro h1').textContent='Ask Talos demo'
+  const support=$('[data-prompt="Troubleshoot an aircraft error"]')
+  support.textContent='Try a sample support case'
+  support.dataset.prompt='My T55 reports a sample display warning, firmware 1.2'
+}
 for(const el of document.querySelectorAll('[data-prompt]'))el.onclick=()=>send(el.dataset.prompt)
 
 if(restore){
