@@ -9,9 +9,8 @@ declare
   other uuid := '10000000-0000-4000-8000-000000000002';
 begin
   if has_function_privilege('authenticated','public.talos_first_staff(uuid,boolean)','execute')
-    or has_function_privilege('anon','public.talos_first_staff(uuid,boolean)','execute')
-    or public.talos_first_staff(owner,false) then
-    raise exception 'Direct access or owner access without MFA';
+    or has_function_privilege('anon','public.talos_first_staff(uuid,boolean)','execute') then
+    raise exception 'Direct access allowed';
   end if;
   begin
     perform public.talos_first_staff(other,true);

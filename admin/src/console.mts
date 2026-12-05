@@ -8,7 +8,7 @@ const message = document.querySelector<HTMLElement>('#message')!;
 const demo = new URLSearchParams(location.search).get('demo') === '1';
 let session: {role:Role; user:string} | undefined;
 let key = '';
-let auth: {url:string; key:string} | undefined;
+let auth: {url:string; key:string; requireMfa?:boolean} | undefined;
 let view = 'overview';
 let generation = 0;
 let signInAttempt = 0;
@@ -115,7 +115,7 @@ function mockLogin() {
   content.append(form,demoLink);
 }
 function login() {
-  content.append(node('h1','Management'),node('p','Use your Talos staff account and authenticator app.'));
+  content.append(node('h1','Management'),node('p','Sign in with your Talos staff email and password.'));
   const demoLink = node('a','Open management demo');
   demoLink.href = '?mock=1';
   demoLink.textContent = 'Try mock staff sign-in';
@@ -133,25 +133,9 @@ function login() {
     password.control.value = '';
     const factor = user.factors?.find((item:{status:string;factor_type:string})=>item.status==='verified'&&item.factor_type==='totp');
     if (attempt !== signInAttempt) return;
-    function showVerification(factorId:string, previousForm:HTMLFormElement, secret?:string) {
-      const factorPath = 'factors/'+encodeURIComponent(factorId);
-      const formMfa = node('form','','login');
-      if (secret) {
-        formMfa.append(node('p','In your authenticator app, add a time-based account named Talos Management using this setup key.'),
-          node('pre',secret));
-      }
-      const code = input('Authenticator code');
-      code.control.inputMode = 'numeric';
-      code.control.autocomplete = 'one-time-code';
-      code.control.pattern = '[0-9]{6}';
-      formMfa.append(code.wrapper,button('Back',()=>reset()));
-      formHandler(formMfa,async ()=>{
-        const challenge = await authRequest(factorPath+'/challenge',{},token);
-        const verified = await authRequest(factorPath+'/verify',{challenge_id:challenge.id,code:code.control.value},token);
-        code.control.value = '';
-        if (attempt !== signInAttempt) return;
-        key = verified.access_token;
-        expiry = setTimeout(()=>reset('Session expired. Sign in again.'),Math.min(verified.expires_in || 900,900)*1000);
+    async function finishSignIn(accessToken:string, expiresIn:number, previousForm:HTMLFormElement) {
+        key = accessToken;
+        expiry = setTimeout(()=>reset('Session expired. Sign in again.'),Math.min(expiresIn || 900,900)*1000);
         async function enterConsole() {
           const staff = await api('bootstrap');
           if (attempt !== signInAttempt) return;
@@ -172,12 +156,35 @@ function login() {
             await api('create_first_staff',{confirm:true});
             if (attempt === signInAttempt) await enterConsole();
           }).textContent = 'Create first staff admin';
-          formMfa.replaceWith(firstStaff);
+          previousForm.replaceWith(firstStaff);
         } catch (error) {
           clearTimeout(expiry);
           key = '';
           throw error;
         }
+    }
+    if (auth.requireMfa === false) {
+      await finishSignIn(token,900,form);
+      return;
+    }
+    function showVerification(factorId:string, previousForm:HTMLFormElement, secret?:string) {
+      const factorPath = 'factors/'+encodeURIComponent(factorId);
+      const formMfa = node('form','','login');
+      if (secret) {
+        formMfa.append(node('p','In your authenticator app, add a time-based account named Talos Management using this setup key.'),
+          node('pre',secret));
+      }
+      const code = input('Authenticator code');
+      code.control.inputMode = 'numeric';
+      code.control.autocomplete = 'one-time-code';
+      code.control.pattern = '[0-9]{6}';
+      formMfa.append(code.wrapper,button('Back',()=>reset()));
+      formHandler(formMfa,async ()=>{
+        const challenge = await authRequest(factorPath+'/challenge',{},token);
+        const verified = await authRequest(factorPath+'/verify',{challenge_id:challenge.id,code:code.control.value},token);
+        code.control.value = '';
+        if (attempt !== signInAttempt) return;
+        await finishSignIn(verified.access_token,verified.expires_in,formMfa);
       }).textContent = 'Verify';
       previousForm.replaceWith(formMfa);
       code.control.focus();

@@ -54,7 +54,7 @@ test('Talos CB staff access requires preview and explicit opt-in',async ()=>{
     const res=response();
     await createHandler({...cb,...overrides})(post({op:'auth-config'}),res);
     assert.equal(res.code,expected);
-    if (expected===200) assert.deepEqual(res.value,{url:cb.TALOS_SUPABASE_URL,key:cb.TALOS_SUPABASE_PUBLISHABLE_KEY});
+    if (expected===200) assert.deepEqual(res.value,{url:cb.TALOS_SUPABASE_URL,key:cb.TALOS_SUPABASE_PUBLISHABLE_KEY,requireMfa:true});
   }
 });
 test('auth config refuses to expose backend secrets',async ()=>{
@@ -116,4 +116,21 @@ test('first staff setup uses the verified caller and requires confirmation to ac
     assert.equal(res.code,status);
   }
   assert.deepEqual(calls,[[id,false],[id,true]]);
+});
+
+test('connected alpha accepts verified password sessions and can restore MFA',async ()=>{
+  const alpha={...env,VERCEL_ENV:'production',TALOS_ALPHA_CONNECTED:'true',TALOS_SUPABASE_PUBLISHABLE_KEY:'sb_publishable_fixture'};
+  const token=(claims)=>'header.'+Buffer.from(JSON.stringify({sub:id,role:'authenticated',aal:'aal1',...claims})).toString('base64url')+'.signature';
+  const request=async()=>Response.json({id,is_anonymous:false});
+  assert.equal(await createBackend(alpha,request).identify('Bearer '+token({})),id);
+  for (const claims of [{aal:'unknown'},{sub:'wrong'},{role:'anon'}]) {
+    await assert.rejects(createBackend(alpha,request).identify('Bearer '+token(claims)),{status:403});
+  }
+  await assert.rejects(createBackend({...alpha,TALOS_REQUIRE_STAFF_MFA:'true'},request).identify('Bearer '+token({})),{status:403});
+  await assert.rejects(createBackend(alpha,async()=>new Response(null,{status:401})).identify('Bearer '+token({})),{status:401});
+  for (const [extra,required] of [[{},false],[{TALOS_REQUIRE_STAFF_MFA:'true'},true]]) {
+    const res=response();
+    await createHandler({...alpha,...extra},{})(post({op:'auth-config'}),res);
+    assert.equal(res.value.requireMfa,required);
+  }
 });

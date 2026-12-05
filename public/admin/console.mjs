@@ -168,7 +168,7 @@ function mockLogin() {
     content.append(form, demoLink);
 }
 function login() {
-    content.append(node('h1', 'Management'), node('p', 'Use your Talos staff account and authenticator app.'));
+    content.append(node('h1', 'Management'), node('p', 'Sign in with your Talos staff email and password.'));
     const demoLink = node('a', 'Open management demo');
     demoLink.href = '?mock=1';
     demoLink.textContent = 'Try mock staff sign-in';
@@ -189,6 +189,44 @@ function login() {
         password.control.value = '';
         const factor = user.factors?.find((item)=>item.status === 'verified' && item.factor_type === 'totp');
         if (attempt !== signInAttempt) return;
+        async function finishSignIn(accessToken, expiresIn, previousForm) {
+            key = accessToken;
+            expiry = setTimeout(()=>reset('Session expired. Sign in again.'), Math.min(expiresIn || 900, 900) * 1000);
+            async function enterConsole() {
+                const staff = await api('bootstrap');
+                if (attempt !== signInAttempt) return;
+                session = staff;
+                await draw();
+            }
+            try {
+                try {
+                    await enterConsole();
+                    return;
+                } catch (error) {
+                    if (error.status !== 403) throw error;
+                }
+                const eligible = await api('first_staff_status');
+                if (attempt !== signInAttempt) return;
+                if (eligible !== true) throw new Error('Your account does not have staff access. Ask a Talos administrator to add you.');
+                const firstStaff = node('form', '', 'login');
+                firstStaff.append(node('h2', 'Create your staff account'), node('p', 'This gives your Talos CB account administrator access to the management console.'), button('Cancel', ()=>reset()));
+                formHandler(firstStaff, async ()=>{
+                    await api('create_first_staff', {
+                        confirm: true
+                    });
+                    if (attempt === signInAttempt) await enterConsole();
+                }).textContent = 'Create first staff admin';
+                previousForm.replaceWith(firstStaff);
+            } catch (error) {
+                clearTimeout(expiry);
+                key = '';
+                throw error;
+            }
+        }
+        if (auth.requireMfa === false) {
+            await finishSignIn(token, 900, form);
+            return;
+        }
         function showVerification(factorId, previousForm, secret) {
             const factorPath = 'factors/' + encodeURIComponent(factorId);
             const formMfa = node('form', '', 'login');
@@ -208,38 +246,7 @@ function login() {
                 }, token);
                 code.control.value = '';
                 if (attempt !== signInAttempt) return;
-                key = verified.access_token;
-                expiry = setTimeout(()=>reset('Session expired. Sign in again.'), Math.min(verified.expires_in || 900, 900) * 1000);
-                async function enterConsole() {
-                    const staff = await api('bootstrap');
-                    if (attempt !== signInAttempt) return;
-                    session = staff;
-                    await draw();
-                }
-                try {
-                    try {
-                        await enterConsole();
-                        return;
-                    } catch (error) {
-                        if (error.status !== 403) throw error;
-                    }
-                    const eligible = await api('first_staff_status');
-                    if (attempt !== signInAttempt) return;
-                    if (eligible !== true) throw new Error('Your account does not have staff access. Ask a Talos administrator to add you.');
-                    const firstStaff = node('form', '', 'login');
-                    firstStaff.append(node('h2', 'Create your staff account'), node('p', 'This gives your Talos CB account administrator access to the management console.'), button('Cancel', ()=>reset()));
-                    formHandler(firstStaff, async ()=>{
-                        await api('create_first_staff', {
-                            confirm: true
-                        });
-                        if (attempt === signInAttempt) await enterConsole();
-                    }).textContent = 'Create first staff admin';
-                    formMfa.replaceWith(firstStaff);
-                } catch (error) {
-                    clearTimeout(expiry);
-                    key = '';
-                    throw error;
-                }
+                await finishSignIn(verified.access_token, verified.expires_in, formMfa);
             }).textContent = 'Verify';
             previousForm.replaceWith(formMfa);
             code.control.focus();

@@ -14,6 +14,7 @@ const object = (value:unknown): Record<string,unknown> => {
   return value as Record<string,unknown>;
 };
 const connectedAlpha = (env:Env) => env.VERCEL_ENV==='production' && env.TALOS_ALPHA_CONNECTED==='true';
+const requiresMfa = (env:Record<string,string|undefined>) => !connectedAlpha(env) || env.TALOS_REQUIRE_STAFF_MFA === 'true';
 function config(env:Env) {
   const url = env.TALOS_SUPABASE_URL;
   const key = env.TALOS_SUPABASE_SERVICE_ROLE_KEY;
@@ -56,7 +57,7 @@ export function createBackend(rawEnv:Env, request = fetch) {
       // Auth verified the exact token before its signed assurance claim is read.
       const encoded = token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
       const claims = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(encoded),x=>x.charCodeAt(0))));
-      if (claims.sub !== user.id || claims.role !== 'authenticated' || claims.aal !== 'aal2') throw new RequestError(403,'Staff MFA required');
+      if (claims.sub !== user.id || claims.role !== 'authenticated' || !['aal1','aal2'].includes(claims.aal) || (requiresMfa(env) && claims.aal !== 'aal2')) throw new RequestError(403,'Staff MFA required');
       return user.id as string;
     },
     firstStaff(actor:string, activate:boolean) { return rpc('talos_first_staff',{actor,activate}); },
@@ -81,7 +82,7 @@ export function createHandler(rawEnv:Env, backend = createBackend(rawEnv)) {
       if (input.op === 'auth-config') {
         const {url} = config(env);
         if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.TALOS_SUPABASE_PUBLISHABLE_KEY ?? '')) throw new RequestError(503,'Staff authentication unavailable');
-        return res.status(200).json({url,key:env.TALOS_SUPABASE_PUBLISHABLE_KEY});
+        return res.status(200).json({url,key:env.TALOS_SUPABASE_PUBLISHABLE_KEY,requireMfa:requiresMfa(env)});
       }
       const actor = await backend.identify(req.headers.authorization);
       if (input.op === 'first_staff_status' || input.op === 'create_first_staff') {
