@@ -1,3 +1,4 @@
+import {aircraftPresentation} from './aircraft-presentation.mjs'
 import {chatErrorMessage} from './talos-chat-error.mjs'
 import {validReply,media} from './talos-contract.mjs'
 import {products,destinations} from './talos-catalog.mjs'
@@ -12,6 +13,8 @@ function applyAppearance() {
   const dark = appearance === 'dark' || (appearance !== 'light' && preferredTheme.matches)
   document.documentElement.dataset.theme = dark ? 'dark' : 'light'
   themeButton.setAttribute('aria-pressed', String(dark))
+  themeButton.querySelector('.theme-label').textContent = dark ? 'Light mode' : 'Dark mode'
+  themeButton.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode')
 }
 themeButton.onclick = () => {
   appearance = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
@@ -53,10 +56,25 @@ function formCard(kind){
   }
   return form
 }
+function aircraftCard(p){
+  const el=node('section',undefined,'card'), details=aircraftPresentation[p.url]
+  if(details){
+    const img=node('img');img.src=details.image;img.alt=p.name;img.loading='lazy';img.width=700;img.height=420
+    img.onerror=()=>img.remove();el.append(img)
+  }
+  el.append(node('p','Drone overview','product-kind'),node('h3',p.name))
+  if(details)el.append(node('p',details.summary))
+  const specs=node('div',undefined,'product-specs')
+  specs.append(node('span',p.tank===null?'Spray capacity not verified':p.tank+' L spray tank'))
+  if(details)for(const fact of details.details)specs.append(node('span',fact))
+  el.append(specs)
+  if(details){el.append(node('p',details.note));const source=node('details');source.append(node('summary','About these details'),node('p','Photo and descriptive details: Talos product page, checked December 4, 2026. Tank capacity comes from the reviewed catalog. These are product details, not a quote or operating procedure.'));el.append(source)}
+  el.append(anchor(null,'View full specifications ↗',p.url));return el
+}
 const components={
-  aircraft(c){const p=c.aircraft,el=node('section',undefined,'card');el.append(node('h3',p.name),node('p',p.tank===null?'Spray tank capacity unavailable':p.tank+' L spray tank'),anchor(null,'View aircraft',p.url));return el},
+  aircraft:c=>aircraftCard(c.aircraft),
   aircraft_comparison(c){const t=node('table'),h=t.createTHead().insertRow();for(const s of ['Aircraft','Spray tank'])h.append(node('th',s));const b=t.createTBody();for(const p of c.aircraft){const r=b.insertRow();r.insertCell().append(anchor(null,p.name,p.url));r.insertCell().textContent=p.tank===null?'Unavailable':p.tank+' L'}return t},
-  product(c){const p=products.find(x=>x.id===c.id),el=node('section',undefined,'card');el.append(node('h3',p.name),node('p',p.tank+' L spray tank'),anchor(p.id,'View product'));return el},
+  product(c){const p=products.find(x=>x.id===c.id);return aircraftCard({...p,url:destinations[p.id]})},
   comparison(c){const t=node('table'),h=t.createTHead().insertRow();for(const s of ['Aircraft','Spray tank'])h.append(node('th',s));const b=t.createTBody();for(const id of c.ids){const p=products.find(x=>x.id===id),r=b.insertRow();r.insertCell().append(anchor(id,p.name));r.insertCell().textContent=p.tank+' L'}return t},
   calculator(){const wrap=node('div',undefined,'calc-wrap'),f=node('iframe');f.title='Agricultural operation calculator';f.src='/roi-calculator.html';f.loading='lazy';wrap.append(f);return wrap},
   checklist(c){const el=node('section',undefined,'check-card'),list=node('ol');for(const item of c.items)list.append(node('li',item));el.append(list);for(const [k,title] of [['resolved','Resolved'],['persists','Still happening'],['unable','Unable to check']])el.append(button(title,()=>send(title,{outcome:k,diagnosticKey:c.key})));return el},
@@ -68,7 +86,7 @@ function render(r,requestId){
   if(!validReply(r))throw Error('Unexpected response format.')
   for(const el of thread.querySelectorAll('.answer button,.answer input'))el.disabled=true
   const el=node('article',undefined,'message answer');el.append(node('span','Talos','byline'),markdown(r.content))
-  for(const c of r.components)el.append(components[c.type](c))
+  for(const c of r.components){const part=components[c.type](c);if(part.tagName==='TABLE'){const wrap=node('div',undefined,'table-wrap');wrap.append(part);el.append(wrap);if(c.type==='aircraft_comparison'||c.type==='comparison'){const cards=node('div',undefined,'products');for(const p of (c.aircraft||c.ids.map(id=>({...products.find(p=>p.id===id),url:destinations[id]}))))cards.append(aircraftCard(p));el.append(cards)}}else el.append(part)}
   if(r.citations.length){const details=node('details',undefined,'sources');details.append(node('summary','Sources'));for(const c of r.citations)details.append(demo&&c.label.startsWith('Synthetic example')?node('p',c.label):anchor(c.key,c.label,c.url));el.append(details)}
   const actions=node('div',undefined,'actions');for(const a of r.actions)actions.append(button(a,()=>send(a)));el.append(actions)
   if(requestId){
