@@ -14,7 +14,7 @@ function rpc(op,args){
     const p=spawn('psql',['-XAtq','-v','ON_ERROR_STOP=1','-v','op='+op,'-v','data='+JSON.stringify(args)])
     let out='',err='';p.stdout.on('data',d=>out+=d);p.stderr.on('data',d=>err+=d)
     p.on('error',reject);p.on('close',c=>{if(c)reject(Error(err));else{try{resolve(JSON.parse(out))}catch(e){reject(e)}}})
-    p.stdin.end("select public.talos_core_rpc(:'op',:'data'::jsonb);")
+    p.stdin.end(op==='begin'?"select public.talos_chat_begin(:'data'::jsonb);":"select public.talos_core_rpc(:'op',:'data'::jsonb);")
   })
 }
 let turns=0

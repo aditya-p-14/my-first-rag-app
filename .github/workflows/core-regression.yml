@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, feature/talos-core-platform, feature/talos-staff-handoffs, feature/talos-publish-playbooks, staging/talos-platform]
   pull_request:
-    paths: ['admin/**','api/**','lib/**','public/**','supabase/**','test/**','.github/workflows/core-regression.yml']
+    paths: ['admin/**','api/**','lib/**','public/**','supabase/**','test/**','tools/**','vercel.json','.github/workflows/core-regression.yml']
 permissions:
   contents: read
 jobs:

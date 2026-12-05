@@ -50,3 +50,13 @@ test('application frequency changes the capacity shortlist for a fixed seasonal 
   assert.deepEqual(shortlist(products,values).options.map(p=>p.id), ['T100'])
   assert.deepEqual(shortlist(products,{...values,passes:'2'}).options.map(p=>p.id), ['T50','T100'])
 })
+test('sprayer shortlist excludes enterprise drones and unverified tank capacities',async()=>{
+ const known={id:'sprayer',name:'Verified sprayer',tank:40,model:'T50',url:'https://talosdrones.com/products/fixture'};
+ const enterprise={...known,id:'enterprise',name:'Inspection drone',tank:null,model:null};
+ const unknown={...known,id:'unknown',tank:'40'};
+ assert.deepEqual(shortlist([enterprise,unknown,known],requirements).options.map(p=>p.id),['sprayer']);
+ const {reply}=await journey({message:'Compare sprayers',locale:'en'}, {},{catalog:async()=>[enterprise,known]});
+ assert.deepEqual(reply.components.find(c=>c.type==='aircraft_comparison').aircraft.map(p=>p.id),['sprayer']);
+ const empty=await journey({message:'Compare sprayers',locale:'en'}, {},{catalog:async()=>[enterprise]});
+ assert.ok(!empty.reply.components.some(c=>c.type==='aircraft_comparison'));assert.match(empty.reply.content,/verified spray tank/);
+});

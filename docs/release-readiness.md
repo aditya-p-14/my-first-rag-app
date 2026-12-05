@@ -20,7 +20,7 @@ Updated December 4, 2026. Scope is drones only. Public chatbot and staff Managem
 
 ## Verified
 
-84 Node tests and ten disposable PostgreSQL-compatible SQL fixtures passed locally. Tests cover unauthorized callers, sales approval rejection, mandatory review, optimistic concurrency, approval/revocation reaching the customer catalog, audit history and drafts staying private. These tests use synthetic data and no paid AI. Isolated browser tests also verified runtime form submission, saving an incomplete draft, archiving it and finding it in the archive. This does not substitute for a signed-in production test.
+85 Node tests and eleven disposable PostgreSQL-compatible SQL fixtures passed locally. Tests cover unauthorized callers, sales approval rejection, mandatory review, optimistic concurrency, approval/revocation reaching the customer catalog, audit history and drafts staying private. These tests use synthetic data and no paid AI. Isolated browser tests also verified runtime form submission, saving an incomplete draft, archiving it and finding it in the archive. This does not substitute for a signed-in production test.
 
 The prior live chatbot test reached the live queue as request #2. Signed-in staff UI verification remains blocked on the first staff account. The live database had zero active staff and zero published playbooks, with 13 pending drones before this release. No product or safety content was approved on behalf of Talos.
 
@@ -40,7 +40,7 @@ The prior live chatbot test reached the live queue as request #2. Signed-in staf
 | P1 | Optional paid provider | Configure model, rates, secret and independent authorization gate. Verify budget caps, fallbacks and billing reconciliation before enabling paid traffic. Deterministic alpha does not require this. |
 | P1 | Production operations | Assign case owners and response times. Define retention/deletion, scan attachments before opening, set alerts, error monitoring, backups and rollback procedure. Enable leaked-password protection if supported by the current Supabase plan. |
 | P1 | Release acceptance | Run signed-in desktop/mobile tests, private-vs-public isolation checks, real theme embedding, concurrency/load tests and representative retrieval evaluations. Verify CI on main and deployment checks. |
-| P2 | Product data lifecycle | Add safe source-specification editing, re-ingestion invalidation/review, live inventory/pricing freshness and source history. |
+| P2 | Product data lifecycle | Add safe source-specification editing, source-history and ingestion review tooling, live inventory/pricing freshness and source history. |
 | P2 | Support workflow polish | Coverage reporting by model and firmware, translation review and richer staff notifications. |
 
 ## Relevant implementation
@@ -59,3 +59,7 @@ A deployed screen is not a completed external integration. Remaining approvals a
 - `supabase/migrations/20261204234536_live_runtime_controls.sql`: staff runtime changes, settings history, atomic chat pause gate and linked draft workflow.
 - `test/live-runtime.test.mjs`, `test/live-runtime.sql`, `test/draft-workflow.sql`: permission, pause, stale-write, paid-gate, archive and publication-link regressions.
 - `tools/check-alpha.mjs`: safe deployment preflight.
+
+## Architecture review
+
+See [the reconciled production plan](production-plan.md) for the original requirements, current gaps, dependency-ordered sprint and production release gates. The latest pass adds automatic aircraft re-review after source/spec changes, excludes unknown-capacity aircraft from spraying recommendations, and adds deployed browser security headers.

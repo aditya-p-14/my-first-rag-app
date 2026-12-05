@@ -52,7 +52,7 @@ export function shortlist(rows, values, preference, locale='en') {
   let usedRates = false
   const daily = Math.max(target ? count(target[1]) : 0, byWindow, bySeason)
   const minTank = operation.match(/(?:at least|minimum|min)\s*(\d+(?:\.\d+)?)\s*(?:l\b|lit(?:er|re))/i)
-  let options = rows.filter(p => (!preference || (p.model??p.id) === preference) && (!minTank || p.tank >= Number(minTank[1])))
+  let options = rows.filter(p => typeof p.tank==='number' && Number.isFinite(p.tank) && p.tank>0 && (!preference || (p.model??p.id) === preference) && (!minTank || p.tank >= Number(minTank[1])))
   if (daily && Number.isFinite(daily)) {
     const rates = options.filter(p => models[p.model??p.id]).map(p => (p.model??p.id)+' '+format(models[p.model??p.id].daily))
     if (rates.length) {

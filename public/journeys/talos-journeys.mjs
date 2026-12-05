@@ -105,13 +105,14 @@ export async function journey(input,previous={},ctx={}){
       values[state.awaiting]=text.slice(0,120)
     }
     if(model) state.preference='T'+model
-    const rows=await tool('product_lookup',{},{catalog:ctx.catalog})
+    const catalogRows=await tool('product_lookup',{},{catalog:ctx.catalog})
+    const rows=catalogRows.filter(p=>typeof p.tank==='number'&&Number.isFinite(p.tank)&&p.tank>0)
     const comparison=items=>ctx.catalog
       ? {type:'aircraft_comparison',aircraft:items.slice(0,6)}
       : {type:'comparison',ids:items.map(p=>p.id)}
     if (!rows.length) {
-      say('No approved aircraft are available in this catalog yet. Talos sales can help you compare drones.',
-        'Aún no hay aeronaves aprobadas en este catálogo. Ventas de Talos puede ayudarte a comparar drones.')
+      say('No approved aircraft with a verified spray tank are available for this comparison. Talos sales can help you compare drones.',
+        'No hay aeronaves aprobadas con tanque de pulverización verificado para esta comparación. Ventas de Talos puede ayudarte.')
       c.push(link('quote','Contact Talos sales'))
     } else {
       const next=fields.find(([key])=>!values[key])
